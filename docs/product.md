@@ -12,11 +12,12 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 ## In scope
 
 - Voice chat in named rooms, up to 8 people each.
-- Two steps in: **Join room** shows and plays who is there; **Join call** is what asks for the microphone. Until then you are visible to others as muted, so nobody listens unseen.
+- Two steps in: **Join room** shows and plays who is there, with the mic off; tapping **Mic** is what asks for the microphone. Until then you are visible to others as muted, so nobody listens unseen.
 - Optional camera, **off by default** (privacy, and CPU for the game).
 - Mute, camera on/off, leave.
 - Screen sharing from computers, one person at a time; phones and tablets can watch. No system sound, nothing recorded.
 - Anyone can mute another person or stop their screen share; nobody can turn another person's mic, camera or screen on.
+- **Float** puts the active speaker in a picture-in-picture window where the browser can; an experiment, not yet tried on a real iPad.
 - Grid or active-speaker view. `/?mock=8` shows a pretend room for trying the screens.
 - English and Latvian, following the browser until someone picks one.
 - People can rename themselves without leaving.

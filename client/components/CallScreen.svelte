@@ -8,6 +8,7 @@
   import { isIOS } from '../lib/platform.js';
   import { inviteLink, load, recentRooms, save } from '../lib/settings.js';
   import CopyResult from './CopyResult.svelte';
+  import Float from './Float.svelte';
   import Icon from './Icon.svelte';
   import Rename from './Rename.svelte';
   import ShareTile from './ShareTile.svelte';
@@ -34,6 +35,13 @@
     if (!call.peers.some((peer) => peer.id === id && !peer.muted)) return;
     const timer = setTimeout(() => (spotId = id), HOLD);
     return () => clearTimeout(timer);
+  });
+
+  // For the floating window: whoever is in the spotlight, or else anyone with a camera on.
+  const floatTrack = $derived.by(() => {
+    const seen = (peer) => peer?.video && !peer.videoPaused;
+    const peer = seen(spotlight) ? spotlight : call.peers.find(seen);
+    return peer?.video ?? null;
   });
 
   function show(next) {
@@ -63,7 +71,7 @@
 
   // Only while the mic is on. Not on iOS: a second user of the audio there can disturb the call.
   $effect(() => {
-    if (isIOS() || !(call.joined && call.micOn && call.hasMic && call.micTrack)) return;
+    if (isIOS() || !(call.micOn && call.hasMic && call.micTrack)) return;
     const others = call.peers.flatMap((peer) => peer.audio ?? []);
     return untrack(() => watchEcho(call.micTrack, others, () => call.muteForEcho()));
   });
@@ -96,9 +104,9 @@
     if (document.visibilityState === 'visible') playAll();
   }
 
-  function joinCall() {
+  function toggleMic() {
     playAll(); // this press is a gesture: unblock any sound
-    call.joinCall();
+    call.toggleMic();
   }
 
   const focus = (element) => element.focus();
@@ -174,7 +182,7 @@
   </div>
   <Rename {call} />
   {#if notifier.state === 'install' && !call.mock}
-    <p class="hint">{t('addToHomeScreen')}</p>
+    <p class="notice">{t('addToHomeScreen')}</p>
   {/if}
   <div class={notifier.problem && 'problem'} role="alert">
     {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
@@ -252,51 +260,45 @@
               <strong>{t('echoMuted')[0]}</strong>{t('echoMuted')[1]}
             {/if}
           </p>
-          <button onclick={() => call.toggleMic()}>{t('unmute')}</button>
+          <button onclick={toggleMic}>{t('unmute')}</button>
         </div>
       {/if}
     </div>
     <nav aria-label={t('callControls')}>
-      {#if call.joined}
+      <button
+        {@attach focus}
+        class={{ off: !call.hasMic && call.micProblem }}
+        aria-label={t('mic')}
+        aria-pressed={call.micOn && call.hasMic}
+        aria-busy={call.micBusy || undefined}
+        aria-disabled={call.micBusy || undefined}
+        onclick={toggleMic}
+      >
+        <Icon name={call.micOn && call.hasMic ? 'mic' : 'micOff'} />
+        {t(call.micBusy ? 'starting' : !call.hasMic && call.micProblem ? 'noMic' : call.micOn && call.hasMic ? 'micOn' : 'micOff')}
+      </button>
+      <button
+        aria-label={t('camera')}
+        aria-pressed={call.camOn}
+        aria-busy={call.camBusy || undefined}
+        aria-disabled={call.camBusy || undefined}
+        onclick={() => call.toggleCam()}
+      >
+        <Icon name={call.camOn ? 'cam' : 'camOff'} />
+        {t(call.camBusy ? 'starting' : call.camOn ? 'cameraOn' : 'cameraOff')}
+      </button>
+      {#if call.canShare}
         <button
-          {@attach focus}
-          class={{ off: !call.hasMic }}
-          aria-label={t('mic')}
-          aria-pressed={call.micOn && call.hasMic}
-          aria-busy={call.micBusy || undefined}
-          aria-disabled={call.micBusy || undefined}
-          onclick={() => call.toggleMic()}
+          aria-pressed={!!call.screenTrack}
+          aria-busy={call.screenBusy || undefined}
+          aria-disabled={call.screenBusy || (!!sharer && !call.screenTrack) || undefined}
+          onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && call.toggleScreen()}
         >
-          <Icon name={call.micOn && call.hasMic ? 'mic' : 'micOff'} />
-          {t(call.micBusy ? 'starting' : !call.hasMic ? 'noMic' : call.micOn ? 'micOn' : 'micOff')}
-        </button>
-        <button
-          aria-label={t('camera')}
-          aria-pressed={call.camOn}
-          aria-busy={call.camBusy || undefined}
-          aria-disabled={call.camBusy || undefined}
-          onclick={() => call.toggleCam()}
-        >
-          <Icon name={call.camOn ? 'cam' : 'camOff'} />
-          {t(call.camBusy ? 'starting' : call.camOn ? 'cameraOn' : 'cameraOff')}
-        </button>
-        {#if call.canShare}
-          <button
-            aria-pressed={!!call.screenTrack}
-            aria-busy={call.screenBusy || undefined}
-            aria-disabled={call.screenBusy || (!!sharer && !call.screenTrack) || undefined}
-            onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && call.toggleScreen()}
-          >
-            <Icon name="screen" />
-            {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
-          </button>
-        {/if}
-      {:else}
-        <button class="primary" onclick={joinCall}>
-          <Icon name="join" />
-          {t('joinCall')}
+          <Icon name="screen" />
+          {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
+      <Float track={floatTrack} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}

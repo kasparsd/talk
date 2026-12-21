@@ -20,7 +20,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 1. `join`
 2. `createTransport` for `send` and for `recv`
 3. `ready` (only after the `recv` transport exists)
-4. `produce` the microphone, only once the person has pressed **Join call**. Until then the client only listens and no permission is asked. A reconnect repeats step 4 if they had already pressed it.
+4. `produce` the microphone, only once the person has pressed **Mic**. Until then the client only listens and no permission is asked. A reconnect repeats step 4 if they had already turned it on once.
 
 `connectTransport` is sent whenever mediasoup-client raises `connect` on a transport.
 

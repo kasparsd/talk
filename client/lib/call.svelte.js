@@ -79,11 +79,10 @@ export class Call {
   name = $state('');
   room = $state('');
   /** Whether Join call was pressed. Until then this is a listener and no permission is asked. */
-  joined = $state(false);
   selfId = $state(null);
   peers = $state([]);
   speakerId = $state(null);
-  micOn = $state(true);
+  micOn = $state(false); // until Mic is pressed, which is what asks for the microphone
   hasMic = $state(false);
   micBusy = $state(false);
   /** The mic was muted here because it was repeating the others. */
@@ -154,9 +153,8 @@ export class Call {
     this.#password = password;
     this.error = null;
     this.errorCode = '';
-    this.micOn = true;
+    this.micOn = false;
     this.camOn = false;
-    this.joined = false;
     this.micProblem = this.camProblem = '';
     this.echoMuted = false;
     this.mutedBy = this.screenProblem = this.shareStoppedBy = '';
@@ -174,13 +172,6 @@ export class Call {
     ({ name: this.name } = await this.request('rename', { name }));
   }
 
-  async joinCall() {
-    if (this.joined) return;
-    this.joined = true;
-    await this.#openMic();
-    this.#syncMic();
-  }
-
   leave() {
     this.#epoch++;
     clearTimeout(this.#retryTimer);
@@ -193,7 +184,7 @@ export class Call {
     clearTimeout(this.#screenTimer);
     this.#micTrack = this.camTrack = this.screenTrack = null;
     this.screenBusy = false;
-    this.joined = this.hasMic = this.camOn = this.micBusy = this.camBusy = false;
+    this.hasMic = this.camOn = this.micBusy = this.camBusy = false;
     this.status = 'idle';
     this.#wakeLock?.release().catch(() => {});
     this.#wakeLock = null;
@@ -397,7 +388,7 @@ export class Call {
     }
     clearTimeout(this.#reviveTimer);
     this.#reviveTimer = setTimeout(() => {
-      if (this.joined && dead(this.#micTrack)) this.#reviveMic();
+      if (this.hasMic && dead(this.#micTrack)) this.#reviveMic();
       if (this.camOn && !this.camBusy && dead(this.camTrack)) this.#openCam();
     }, SETTLE);
   }

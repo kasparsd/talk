@@ -30,6 +30,7 @@ const STRINGS = {
 
     notConnected: 'Not connected yet.',
     connectionLost: 'Connection lost. It comes back by itself.',
+    float: 'Float',
     shareScreen: 'Share screen',
     sharingScreen: 'Sharing screen',
     screenOf: (name) => `Screen: ${name}`,
@@ -83,7 +84,6 @@ const STRINGS = {
     micOff: 'Mic off',
     cameraOn: 'Camera on',
     cameraOff: 'Camera off',
-    joinCall: 'Join call',
     invite: 'Invite',
     leave: 'Leave',
     you: '(you)',
@@ -158,6 +158,7 @@ const STRINGS = {
 
     notConnected: 'Vēl nav savienojuma.',
     connectionLost: 'Savienojums pazuda. Tas atjaunosies pats.',
+    float: 'Mazais logs',
     shareScreen: 'Rādīt ekrānu',
     sharingScreen: 'Rāda ekrānu',
     screenOf: (name) => `Ekrāns: ${name}`,
@@ -211,7 +212,6 @@ const STRINGS = {
     micOff: 'Mikrofons izslēgts',
     cameraOn: 'Kamera ieslēgta',
     cameraOff: 'Kamera izslēgta',
-    joinCall: 'Pievienoties sarunai',
     invite: 'Uzaicināt',
     leave: 'Iziet',
     you: '(tu)',

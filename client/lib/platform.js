@@ -2,6 +2,10 @@
 export const isIOS = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+/** Video that can float over other apps: the standard way, or Safari's own. */
+export const canFloat = () =>
+  document.pictureInPictureEnabled || !!document.createElement('video').webkitSupportsPresentationMode?.('picture-in-picture');
+
 /** Buttons that open and close a dialog by themselves: command and commandfor. */
 export const hasInvokers = () => 'commandForElement' in HTMLButtonElement.prototype;
 

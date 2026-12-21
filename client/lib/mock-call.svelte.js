@@ -51,7 +51,6 @@ export class MockCall {
   shareStoppedBy = '';
 
   name = $state(load('name') || 'Anna');
-  joined = $state(true);
   echoMuted = false;
   mutedBy = $state('');
   peers = $state([]);
@@ -127,10 +126,6 @@ export class MockCall {
 
   async rename(name) {
     this.name = name;
-  }
-
-  joinCall() {
-    this.joined = true;
   }
 
   fakeMute() {

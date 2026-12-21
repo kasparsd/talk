@@ -196,7 +196,6 @@ label + input + .problem { margin-block-start: var(--space-1); }
 .call { display: flex; flex-direction: column; min-block-size: 100vh; min-block-size: 100dvh; padding-block-end: 0; }
 .call header > * { margin-block-start: 0; }
 /* A popover, centred by the browser. */
-.hint { color: var(--quiet); font-size: var(--small); }
 /* Your own tile is one button. */
 .tile > .edit { position: absolute; inset: 0; border: 0; background: none; }
 .tile > .edit:focus-visible { outline-offset: -4px; }
@@ -389,10 +388,12 @@ nav {
 .snackbar button { flex: none; background: Canvas; font-weight: 600; }
 nav button { position: relative; flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
 nav .icon { inline-size: 2rem; block-size: 2rem; }
-nav .primary { grid-column: span 2; }
+/* Has to be on the page and playing to float, but is not for looking at. */
+.float-source { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 2px; block-size: 2px; opacity: 0; pointer-events: none; }
 /* Four do not fit across a narrow screen. */
 @media (max-width: 34rem) {
   nav:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
+  nav > :nth-child(5):last-child { grid-column: span 2; }
 }
 /* A call control that is on is filled and ringed: it has to be told apart at a glance, also without colour. */
 nav button[aria-pressed="true"] {
