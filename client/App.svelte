@@ -3,7 +3,7 @@
   import CallScreen from './components/CallScreen.svelte';
   import JoinScreen from './components/JoinScreen.svelte';
   import { Call } from './lib/call.svelte.js';
-  import { load, passwordKey, readInvite, save } from './lib/settings.js';
+  import { forgetRoom, load, passwordKey, readInvite, rememberRoom, save } from './lib/settings.js';
 
   // Moving between screens is a normal page load, so the path never changes under this component.
   const admin = /^\/admin\/?$/.test(location.pathname);
@@ -16,15 +16,22 @@
   let fields = $state({ name: load('name'), room, password: invite.password || load(passwordKey(room)) });
 
   function join(details) {
-    save('name', details.name);
     call.join(details);
   }
+
+  // Also after renaming in the room: the form and the next visit use the current name.
+  $effect(() => {
+    if (!call.name) return;
+    fields.name = call.name;
+    save('name', call.name);
+  });
 
   // A room and its password are remembered once the server has accepted them.
   $effect(() => {
     if (call.status === 'connected') {
       save('room', call.room);
       save(passwordKey(call.room), call.password);
+      rememberRoom(call.room);
       history.replaceState(history.state, '', `/room/${call.room}`);
     }
   });
@@ -32,8 +39,18 @@
   $effect(() => {
     // The field keeps what was typed; only the remembered copy is forgotten, and only if it was tried.
     const key = passwordKey(call.room);
-    if (call.errorCode === 'bad_password' && load(key) === call.password) save(key, '');
+    if (call.errorCode === 'bad_password' && load(key) === call.password) {
+      save(key, '');
+      forgetRoom(call.room);
+    }
   });
+
+  // An empty room and password bring up the full form.
+  function anotherRoom() {
+    call.leave();
+    fields.room = fields.password = '';
+    history.replaceState(history.state, '', '/');
+  }
 
   // An invite link for this room opened in a tab that already shows the app.
   function onhashchange() {
@@ -51,5 +68,5 @@
 {:else if call.status === 'idle'}
   <JoinScreen bind:fields error={call.error} errorCode={call.errorCode} onjoin={join} />
 {:else}
-  <CallScreen {call} />
+  <CallScreen {call} onanother={anotherRoom} />
 {/if}

@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
   let { copier } = $props();
 
   const selectAll = (input) => {
@@ -9,12 +10,12 @@
 
 {#if copier.link}
   <div class="problem">
-    <p role="alert"><strong>Couldn't copy the link</strong>Copy it from here.</p>
+    <p role="alert"><strong>{t('copyFailed')[0]}</strong>{t('copyFailed')[1]}</p>
     {#key copier.link}
-      <input aria-label="Invite link" readonly value={copier.link} {@attach selectAll} onfocus={(e) => e.currentTarget.select()} />
+      <input aria-label={t('inviteLink')} readonly value={copier.link} {@attach selectAll} onfocus={(e) => e.currentTarget.select()} />
     {/key}
-    <button onclick={() => (copier.link = '')}>Close</button>
+    <button onclick={() => (copier.link = '')}>{t('close')}</button>
   </div>
 {/if}
-<p class="sr" role="status">{copier.copied ? 'Invite link copied' : ''}</p>
-{#if copier.copied}<p class="pill" aria-hidden="true">Invite link copied</p>{/if}
+<p class="sr" role="status">{copier.copied ? t('linkCopied') : ''}</p>
+{#if copier.copied}<p class="pill" aria-hidden="true">{t('linkCopied')}</p>{/if}

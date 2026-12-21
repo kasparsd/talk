@@ -13,7 +13,10 @@ before(async () => {
 	dir = mkdtempSync(join(tmpdir(), 'talk-'));
 	mkdirSync(join(dir, 'dist/assets'), { recursive: true });
 	writeFileSync(join(dir, 'secret.txt'), 'secret');
-	writeFileSync(join(dir, 'dist/index.html'), '<!doctype html>hello');
+	writeFileSync(join(dir, 'dist/index.html'), '<!doctype html>hello <meta content="%ORIGIN%/og.png"><a href="%ORIGIN%/">');
+	writeFileSync(join(dir, 'dist/sw.js'), '');
+	writeFileSync(join(dir, 'dist/manifest.webmanifest'), '{}');
+	writeFileSync(join(dir, 'dist/icon.png'), '');
 	writeFileSync(join(dir, 'dist/assets/app.js'), 'export {}');
 	server = http.createServer(createRequestHandler(join(dir, 'dist'))).listen(0, '127.0.0.1');
 	await once(server, 'listening');
@@ -26,10 +29,10 @@ after(() => {
 });
 
 // http.request sends the path untouched, unlike fetch, which normalises "..".
-function get(path, method = 'GET') {
+function get(path, method = 'GET', headers = {}, to = port) {
 	return new Promise((resolve, reject) => {
 		http
-			.request({ host: '127.0.0.1', port, path, method }, (res) => {
+			.request({ host: '127.0.0.1', port: to, path, method, headers }, (res) => {
 				let body = '';
 				res.on('data', (chunk) => (body += chunk));
 				res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
@@ -101,4 +104,41 @@ test('rejects traversal and unknown paths', async () => {
 		assert.equal(response.status, 404, path);
 		assert.doesNotMatch(response.body, /secret/);
 	}
+});
+
+test('serves what an installable app needs', async () => {
+	for (const [path, type] of [
+		['/sw.js', /^text\/javascript/],
+		['/manifest.webmanifest', /^application\/manifest\+json/],
+		['/icon.png', /^image\/png/],
+	]) {
+		const response = await get(path);
+		assert.match(response.headers['content-type'], type, path);
+		assert.equal(response.headers['cache-control'], 'no-cache', path);
+	}
+	// manifest-src and worker-src fall back to these.
+	const csp = (await get('/')).headers['content-security-policy'];
+	assert.match(csp, /default-src 'self'/);
+	assert.doesNotMatch(csp, /manifest-src|worker-src|script-src/);
+});
+
+test('fills in the origin of HTML pages, from plain host names only', async () => {
+	const page = async (headers, to) => (await get('/room/hall', 'GET', headers, to)).body;
+	const proto = { 'x-forwarded-proto': 'https' };
+	for (const host of ['talk.example.com', 'talk.example.com:8443', '[::1]:3000']) {
+		const body = await page({ host, ...proto });
+		assert.ok(body.includes(`content="http://${host}/og.png"><a href="http://${host}/">`), host);
+	}
+	for (const host of ['a"><script>', 'evil.example/path', 'user@evil.example', 'a b', '$&', `${'a'.repeat(256)}`]) {
+		assert.ok((await page({ host })).includes('content="/og.png"><a href="/">'), host);
+	}
+
+	const proxied = http.createServer(createRequestHandler(join(dir, 'dist'), { trustProxy: true })).listen(0, '127.0.0.1');
+	await once(proxied, 'listening');
+	const to = proxied.address().port;
+	assert.match(await page({ host: 'talk.example.com', ...proto }, to), /content="https:\/\/talk\.example\.com\/og\.png"/);
+	assert.match(await page({ host: 'talk.example.com', 'x-forwarded-proto': 'javascript' }, to), /content="http:\/\/talk/);
+	const head = await get('/', 'HEAD', { host: 'talk.example.com', ...proto }, to);
+	assert.equal(Number(head.headers['content-length']), Buffer.byteLength((await get('/', 'GET', { host: 'talk.example.com', ...proto }, to)).body));
+	proxied.close();
 });

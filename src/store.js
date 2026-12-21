@@ -96,6 +96,20 @@ function load(path) {
 	}
 }
 
+// Replaces the file in one step, readable by this user only.
+export function writePrivateJson(path, data) {
+	const temporary = `${path}.tmp`;
+	const file = openSync(temporary, 'w', 0o600);
+	try {
+		fchmodSync(file, 0o600); // the mode above is ignored if the file was left over
+		writeFileSync(file, `${JSON.stringify(data, null, '\t')}\n`);
+		fsyncSync(file);
+	} finally {
+		closeSync(file);
+	}
+	renameSync(temporary, path);
+}
+
 // Saved rooms. The map and its arrays are never changed in place, so a failed write changes nothing.
 export function createStore(dir) {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -105,16 +119,7 @@ export function createStore(dir) {
 
 	function save(next) {
 		const data = { rooms: [...next].map(([name, passwords]) => ({ name, passwords })) };
-		const temporary = `${path}.tmp`;
-		const file = openSync(temporary, 'w', 0o600);
-		try {
-			fchmodSync(file, 0o600); // the mode above is ignored if the file was left over
-			writeFileSync(file, `${JSON.stringify(data, null, '\t')}\n`);
-			fsyncSync(file);
-		} finally {
-			closeSync(file);
-		}
-		renameSync(temporary, path);
+		writePrivateJson(path, data);
 		rooms = next;
 	}
 

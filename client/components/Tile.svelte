@@ -1,4 +1,5 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
   import Icon from './Icon.svelte';
 
   let { name, self = false, muted, video, speaking } = $props();
@@ -24,11 +25,19 @@
     {/if}
   </div>
   <p class="name">
-    <span>{name}{self ? ' (you)' : ''}</span>
+    {#if self}
+      <button popovertarget="rename">
+        <span>{name} {t('you')}</span>
+        <Icon name="edit" />
+        <span class="sr">{t('changeName')}</span>
+      </button>
+    {:else}
+      <span>{name}</span>
+    {/if}
     {#if muted}
-      <span role="img" aria-label="Muted"><Icon name="micOff" /></span>
+      <span role="img" aria-label={t('muted')}><Icon name="micOff" /></span>
     {:else if speaking}
-      <span class="sr">talking</span>
+      <span class="sr">{t('talking')}</span>
     {/if}
   </p>
 </li>

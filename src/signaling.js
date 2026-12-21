@@ -15,6 +15,12 @@ const FATAL = new Set(['bad_password', 'locked_out', 'room_full']);
 const invalid = (message = 'Invalid request') => new RequestError('bad_request', message);
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+function personName(value) {
+	const name = typeof value === 'string' ? value.trim() : '';
+	if (!name || [...name].length > 20 || /\p{Cc}/u.test(name)) throw invalid('Invalid name');
+	return name;
+}
+
 function originAllowed(req) {
 	const { origin, host } = req.headers;
 	if (origin === undefined) return true;
@@ -52,7 +58,7 @@ function createLockout() {
 	};
 }
 
-export function attachSignaling(server, { rooms, store, webRtcServer, adminPassword, trustProxy }) {
+export function attachSignaling(server, { rooms, store, push, webRtcServer, adminPassword, trustProxy }) {
 	const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
 	const expected = digest(adminPassword);
 	const joinLockout = createLockout();
@@ -74,16 +80,16 @@ export function attachSignaling(server, { rooms, store, webRtcServer, adminPassw
 
 	// Each handler calls reply() itself, so it controls what is sent before and after the response.
 	const handlers = {
-		async join(peer, { password, room: requested, name }, reply, session) {
+		async join(peer, { password, room: requested, name, rejoin, pushEndpoint }, reply, session) {
 			if (peer.room || session.admin) throw invalid('Already joined');
-			if (typeof password !== 'string' || typeof name !== 'string') throw invalid();
+			if (typeof password !== 'string') throw invalid();
 			const slug = roomName(requested);
-			const displayName = name.trim();
-			if (!displayName || [...displayName].length > 20 || /\p{Cc}/u.test(displayName)) throw invalid('Invalid name');
+			const displayName = personName(name);
 			// No await between the check and enter(), so revoke() cannot miss this peer.
 			const passwordId = joinLockout.attempt(session.ip, () => store.match(slug, password));
 
 			peer.name = displayName;
+			peer.pushEndpoint = typeof pushEndpoint === 'string' ? pushEndpoint : null;
 			const room = rooms.enter(peer, slug);
 			peer.passwordId = passwordId;
 			try {
@@ -96,9 +102,27 @@ export function attachSignaling(server, { rooms, store, webRtcServer, adminPassw
 
 			const others = [...room.peers].filter((other) => other.joined).map(({ id, name }) => ({ id, name }));
 			session.authenticated();
-			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others });
+			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey });
 			peer.joined = true;
 			room.broadcast('peerJoined', { id: peer.id, name: peer.name }, peer);
+			// Not awaited: a slow push service must not hold up this socket.
+			if (rejoin !== true) push.notify(slug, peer.name, new Set([...room.peers].map((other) => other.pushEndpoint)));
+		},
+
+		async rename(peer, { name }, reply) {
+			peer.name = personName(name);
+			peer.room.broadcast('peerRenamed', { peerId: peer.id, name: peer.name }, peer);
+			reply({ name: peer.name });
+		},
+
+		async subscribe(peer, { subscription }, reply) {
+			peer.pushEndpoint = push.subscribe(peer.room.name, peer.passwordId, subscription);
+			reply();
+		},
+
+		async unsubscribe(peer, { endpoint }, reply) {
+			push.unsubscribe(peer.room.name, endpoint);
+			reply();
 		},
 
 		async createTransport(peer, { direction }, reply) {
@@ -187,6 +211,7 @@ export function attachSignaling(server, { rooms, store, webRtcServer, adminPassw
 			rooms.leave(peer);
 			ws.close(REVOKED, 'access revoked');
 		}
+		push.prune(store.has);
 	}
 
 	// Available after adminLogin.

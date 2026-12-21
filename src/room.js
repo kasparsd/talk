@@ -17,6 +17,7 @@ export class Peer {
 	name = '';
 	room = null;
 	passwordId = null; // what let them in
+	pushEndpoint = null; // their device, if it takes notifications
 	joined = false; // visible to others
 	closed = false; // socket is gone or access was revoked
 	rtpCapabilities = null;

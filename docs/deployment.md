@@ -72,6 +72,7 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $http_connection;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -134,7 +135,7 @@ sudo systemctl enable --now talk
 git pull && npm ci && npm run build && sudo systemctl restart talk
 ```
 
-Anyone in a call reconnects by themselves. Rooms and passwords are in `data/rooms.json`; back that file up if you care about them.
+Anyone in a call reconnects by themselves. Rooms and passwords are in `data/rooms.json`; notification keys and subscriptions are in `data/push.json`. Back up both; losing `push.json` turns everyone's notifications off.
 
 ## Troubleshooting
 

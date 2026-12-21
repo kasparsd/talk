@@ -1,4 +1,6 @@
 <script>
+  import { t } from '../lib/i18n.svelte.js';
+  import LanguageSwitcher from './LanguageSwitcher.svelte';
   import { Admin } from '../lib/admin.svelte.js';
   import { cleanRoom } from '../lib/settings.js';
   import AdminRoom from './AdminRoom.svelte';
@@ -6,15 +8,9 @@
   const admin = new Admin();
   $effect(() => () => admin.stop());
 
-  const LOGIN_ERRORS = {
-    bad_password: ['Wrong password', 'Check it and try again.'],
-    locked_out: ['Too many wrong passwords', 'Wait one minute, then try again.'],
-  };
-  const CREATE_ERRORS = {
-    empty: ['No room name', 'Use letters and numbers.'],
-    exists: ['That room exists', 'Pick another name.'],
-    limit: ['Too many rooms', 'Delete one first.'],
-  };
+  // Message keys by error code.
+  const LOGIN_ERRORS = { bad_password: 'wrongPassword', locked_out: 'lockedOut' };
+  const CREATE_ERRORS = { empty: 'noRoomName', exists: 'roomExists', limit: 'tooManyRooms' };
 
   let password = $state('');
   let missing = $state(false);
@@ -25,11 +21,9 @@
   let roomInput = $state();
 
   const loginProblem = $derived(
-    missing
-      ? ['No password', 'Type the admin password.']
-      : admin.error && (LOGIN_ERRORS[admin.error] ?? ['Could not log in', 'Check the connection, then try again.']),
+    missing ? 'noAdminPassword' : admin.error && (LOGIN_ERRORS[admin.error] ?? 'loginFailed'),
   );
-  const createProblem = $derived(createError && (CREATE_ERRORS[createError] ?? ['Not saved', 'Try again.']));
+  const createProblem = $derived(createError && (CREATE_ERRORS[createError] ?? 'notSaved'));
 
   async function login(event) {
     event.preventDefault();
@@ -66,10 +60,11 @@
 </script>
 
 <main>
+  <LanguageSwitcher />
   {#if admin.rooms === null}
-    <h1>Admin</h1>
+    <h1>{t('admin')}</h1>
     <form onsubmit={login} novalidate>
-      <label for="admin-password">Admin password</label>
+      <label for="admin-password">{t('adminPassword')}</label>
       <input
         id="admin-password"
         name="password"
@@ -83,16 +78,16 @@
         aria-describedby={loginProblem ? 'login-problem' : undefined}
       />
       <div class={loginProblem && 'problem'} id="login-problem" role="alert">
-        {#if loginProblem}<strong>{loginProblem[0]}</strong>{loginProblem[1]}{/if}
+        {#if loginProblem}<strong>{t(loginProblem)[0]}</strong>{t(loginProblem)[1]}{/if}
       </div>
-      <button class="primary" type="submit" aria-busy={admin.busy || undefined}>{admin.busy ? 'Logging in…' : 'Log in'}</button>
+      <button class="primary" type="submit" aria-busy={admin.busy || undefined}>{t(admin.busy ? 'loggingIn' : 'logIn')}</button>
     </form>
-    <p class="quiet"><a href="/">Back</a></p>
+    <p class="quiet"><a href="/">{t('back')}</a></p>
   {:else}
-    <h1 tabindex="-1" {@attach focus}>Rooms</h1>
-    <p class="notice" role="status">{admin.online ? '' : 'Connection lost. It comes back by itself.'}</p>
+    <h1 tabindex="-1" {@attach focus}>{t('rooms')}</h1>
+    <p class="notice" role="status">{admin.online ? '' : t('connectionLost')}</p>
     <form onsubmit={create} novalidate>
-      <label for="new-room">New room</label>
+      <label for="new-room">{t('newRoom')}</label>
       <input
         id="new-room"
         bind:value={room}
@@ -106,9 +101,9 @@
         aria-describedby={createProblem ? 'create-problem' : undefined}
       />
       <div class={createProblem && 'problem'} id="create-problem" role="alert">
-        {#if createProblem}<strong>{createProblem[0]}</strong>{createProblem[1]}{/if}
+        {#if createProblem}<strong>{t(createProblem)[0]}</strong>{t(createProblem)[1]}{/if}
       </div>
-      <button class="primary" type="submit" aria-busy={creating || undefined}>{creating ? 'Creating…' : 'Create'}</button>
+      <button class="primary" type="submit" aria-busy={creating || undefined}>{t(creating ? 'creating' : 'create')}</button>
     </form>
 
     {#each admin.rooms as entry (entry.name)}

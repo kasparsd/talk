@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 function integer(env, name, fallback, min, max) {
 	const raw = env[name] || String(fallback);
 	const value = Number(raw);
@@ -5,6 +7,17 @@ function integer(env, name, fallback, min, max) {
 		throw new Error(`${name} must be a whole number from ${min} to ${max}`);
 	}
 	return value;
+}
+
+// The contact that push services see. Apple rejects localhost, and an address or a
+// one-word host name is no contact either, so those fall back to the project's page.
+function pushSubject({ PUSH_SUBJECT, ANNOUNCED_ADDRESS: host = '' }) {
+	if (PUSH_SUBJECT) {
+		if (!/^(https:\/\/|mailto:)./.test(PUSH_SUBJECT)) throw new Error('PUSH_SUBJECT must be an https: URL or a mailto: address');
+		return PUSH_SUBJECT;
+	}
+	const isDomain = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) && !isIP(host) && !host.endsWith('.localhost');
+	return isDomain ? `https://${host}` : 'https://github.com/kasparsd/talk';
 }
 
 export function loadConfig(env = process.env) {
@@ -16,6 +29,7 @@ export function loadConfig(env = process.env) {
 		adminPassword,
 		dataDir: env.DATA_DIR || 'data',
 		announcedAddress: env.ANNOUNCED_ADDRESS || '127.0.0.1',
+		pushSubject: pushSubject(env),
 		host: env.HOST || '127.0.0.1',
 		port: integer(env, 'PORT', 3000, 0, 65535),
 		rtcPort: integer(env, 'RTC_PORT', 44444, 1, 65535),

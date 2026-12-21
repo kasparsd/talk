@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as mediasoup from 'mediasoup';
 import { loadConfig } from './config.js';
 import { createRequestHandler } from './http.js';
+import { createPush } from './push.js';
 import { createRooms } from './room.js';
 import { attachSignaling } from './signaling.js';
 import { createStore } from './store.js';
@@ -16,6 +17,8 @@ async function main() {
 	}
 
 	const store = createStore(config.dataDir);
+	const push = createPush({ dir: config.dataDir, subject: config.pushSubject });
+	push.prune(store.has);
 
 	let stopping = false;
 	const worker = await mediasoup.createWorker();
@@ -33,7 +36,9 @@ async function main() {
 		],
 	});
 
-	const handler = createRequestHandler(fileURLToPath(new URL('../dist', import.meta.url)));
+	const handler = createRequestHandler(fileURLToPath(new URL('../dist', import.meta.url)), {
+		trustProxy: config.trustProxy,
+	});
 	const server = config.tls
 		? https.createServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handler)
 		: http.createServer(handler);
@@ -41,6 +46,7 @@ async function main() {
 		rooms: createRooms({ worker, maxPeers: config.maxPeers }),
 		webRtcServer,
 		store,
+		push,
 		adminPassword: config.adminPassword,
 		trustProxy: config.trustProxy,
 	});

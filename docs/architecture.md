@@ -31,12 +31,13 @@ src/http.js        static files from dist/ (loaded at startup), /healthz, securi
 src/signaling.js   WebSocket: auth, limits, request dispatch
 src/room.js        live calls: peers, transports, producers, consumers
 src/store.js       saved rooms and their passwords (rooms.json)
+src/push.js        join notifications: VAPID keys, subscriptions (push.json), sending
 client/            Svelte 5 app: App.svelte, components/, lib/{call,admin}.svelte.js, app.css
 vite.config.js     Vite build: client/ → dist/
 test/              node:test suites
 ```
 
-Runtime dependencies: `mediasoup`, `ws`, `mediasoup-client` (bundled into the browser code). Build dependencies: `svelte`, `vite`, `@sveltejs/vite-plugin-svelte`. No database: saved rooms live in one JSON file, calls only in memory.
+Runtime dependencies: `mediasoup`, `ws`, `web-push`, `mediasoup-client` (bundled into the browser code). Build dependencies: `svelte`, `vite`, `@sveltejs/vite-plugin-svelte`. No database: saved rooms live in one JSON file, calls only in memory.
 
 The UI is plain Svelte 5 (runes), not SvelteKit: there are three screens (join, call, admin), no router library and no server rendering, so the build output is a few static files that `src/http.js` serves. In development, `npm run dev` runs Vite with `/ws` proxied to the Node server on port 3000.
 
@@ -47,7 +48,7 @@ Environment variables, optionally from `.env`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ADMIN_PASSWORD` | required | Manages rooms, at least 12 characters |
-| `DATA_DIR` | `data` | Folder for `rooms.json`, must be writable |
+| `DATA_DIR` | `data` | Folder for `rooms.json` and `push.json`, must be writable |
 | `ANNOUNCED_ADDRESS` | `127.0.0.1` (warns) | Public IP or DNS name browsers send media to |
 | `HOST` | `127.0.0.1` | HTTP listen address |
 | `PORT` | `3000` | HTTP listen port |
@@ -55,7 +56,8 @@ Environment variables, optionally from `.env`.
 | `RTC_LISTEN_IP` | `0.0.0.0` | Media listen address |
 | `TLS_CERT`, `TLS_KEY` | unset | PEM paths; set both to serve HTTPS without nginx |
 | `MAX_PEERS` | `8` | People per room |
-| `TRUST_PROXY` | `0` | `1` to read the client IP from the last `X-Forwarded-For` entry |
+| `TRUST_PROXY` | `0` | `1` to read the client IP from the last `X-Forwarded-For` entry and the scheme from `X-Forwarded-Proto` |
+| `PUSH_SUBJECT` | `https://<ANNOUNCED_ADDRESS>` | Contact URL (`https:` or `mailto:`) sent to push services. Falls back to the project URL when the address is not a public host name |
 
 ## URLs
 
@@ -74,10 +76,17 @@ Only the admin, who knows `ADMIN_PASSWORD`, can list, create and delete rooms. E
 
 Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on every change. Join passwords are stored **readable** on purpose: they are invite codes the admin needs to copy again, and they only open a call. The admin password is never stored. A damaged file stops the server at startup instead of being overwritten.
 
+## Notifications and previews
+
+`client/public/sw.js` only shows push messages and opens the room when one is tapped; there is no offline cache. Notifications are opt-in per room and device, and go out when someone enters: not on automatic reconnects, not twice for a name within 5 minutes, and never to a device that is in the room. A subscription belongs to the join password that made it and is removed with it or with the room, and when the push service reports it gone. At most 50 per room. The server only sends to known push services. `push.json` (mode `0600`) holds the VAPID keys and subscriptions. iOS offers this only to apps added to the Home Screen (tested on neither iOS nor Safari yet).
+
+`index.html` carries Open Graph tags with a `%ORIGIN%` placeholder that `src/http.js` fills from the request.
+
 ## Media
 
 - Codecs: Opus (in-band FEC, DTX) and VP8. Every target browser has both.
 - Microphone: echo cancellation, noise suppression, auto gain. Muting pauses the producer and disables the track.
+- Echo safety net (client only, on top of browser echo cancellation): `client/lib/echo.js` compares the loudness of this mic with what this device is playing. A consistent delayed copy (correlation ≥ 0.85 at 50–1000 ms, five windows in a row) or 3 s of loud narrow-band howl mutes the mic; after the person unmutes it stays out of the way for 2 minutes. It is tuned on synthetic signals only, to miss an echo rather than mute a child who is talking; not yet tried on real speakers.
 - Camera: 640×360, 24 fps, at most 500 kbit/s, one layer. Turning it off closes the producer and stops the track, so the camera light goes out.
 - Active speaker: mediasoup `AudioLevelObserver` per room.
 - Worst case per person with 8 cameras: about 0.5 Mbit/s up, 3.5 Mbit/s down. The server sends about 30 Mbit/s for one full room.
@@ -89,5 +98,5 @@ Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on e
 - A socket that has not joined within 10 s is closed. Messages are capped at 64 KiB.
 - If a browser sends an `Origin` header, its host must match `Host`.
 - At most `MAX_PEERS` (8) people per room, 50 rooms and 20 passwords per room. One mic and one camera producer per person, two transports per person.
-- Strict CSP (`default-src 'self'`), no third-party requests.
+- Strict CSP (`default-src 'self'`), no third-party requests from the browser. The server's only outside requests are push notifications.
 - A ping every 20 s removes dead connections.

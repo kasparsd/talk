@@ -35,6 +35,29 @@ export function cleanName(value, max = 20) {
 /** The key under which a room's join password is remembered. */
 export const passwordKey = (room) => `password.${room}`;
 
+function roomNames() {
+  try {
+    return [...JSON.parse(load('rooms'))];
+  } catch {
+    return [];
+  }
+}
+
+/** Rooms this device has been in, newest first, each with its password. */
+export function recentRooms() {
+  return roomNames()
+    .map((room) => ({ room, password: load(passwordKey(room)) }))
+    .filter(({ password }) => password);
+}
+
+export function rememberRoom(room) {
+  save('rooms', JSON.stringify([room, ...roomNames().filter((name) => name !== room)].slice(0, 10)));
+}
+
+export function forgetRoom(room) {
+  save('rooms', JSON.stringify(roomNames().filter((name) => name !== room)));
+}
+
 function decode(text) {
   try {
     return decodeURIComponent(text);

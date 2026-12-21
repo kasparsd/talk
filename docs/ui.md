@@ -5,7 +5,7 @@ These rules are adopted from FediTap's component guide (`activitypub-share`, `do
 ## Principles
 
 - **Reuse before inventing.** Style elements first (`h1`, `p`, `label`, `input`, `button`, `details`). Add a class only where an element cannot do the job; every class is used.
-- **One prominent action per screen.** At most one filled button (Open room, Join call, Log in, Create). Everything else is bordered.
+- **One prominent action per screen.** At most one filled button (Join room, Join call, Log in, Create). Everything else is bordered.
 - **Progressive disclosure.** Show the one thing the person came to do.
 - **No decoration.** No shadows, gradients, emoji, tinted boxes or side borders. A tint means "this can be pressed". Cards are only for a person's tile and a problem, never nested.
 - **Every control has its states** from real pseudo-classes and attributes: hover, active, `:focus-visible`, `:disabled`, `aria-pressed`, `aria-busy`, `aria-invalid`.
@@ -50,11 +50,15 @@ Layout sizes outside the scale: icons and the notice "i" 1.25rem, call controls 
 
 ## Screens
 
-- **Join:** `h1`, then Name, Room and Password fields and the Open room button. No help text; placeholders show the shape. A quiet "Manage rooms" link to `/admin` sits below.
+Every screen has the **EN / LV** switcher on its own row at the top. Every visible string, accessible name and notification exists in both languages in `client/lib/i18n.svelte.js`; new text is added to both. Avoid wording that would need a person's name declined.
+
+- **Join:** when the room and password are already known (invite link or remembered), only `h1` "Join <room>", the Name field and the Join room button, with a quiet "Use another room or password" link. Otherwise, or after a wrong password or unknown room, the full form: Name, Room, Password and Join room, with a quiet "Manage rooms" link to `/admin`. No help text; placeholders show the shape.
 - **Admin login:** `h1`, Admin password, Log in, and a link back.
 - **Admin:** the create-room field and button, then a `details` per room, its summary showing the name and who is in it. Inside: the passwords as a `.list` (label, password, Copy link, Remove), an add row (label, optional password, Add) and Delete room. Removing and deleting ask in place: the row becomes the question with Cancel and a `.destructive` button (red label).
-- **Call:** `h1` with the room name, a grid of tiles, then the controls, kept at the bottom of the screen. Before joining: a full-width primary **Join call**, then Invite and Leave side by side. After: Mic, Camera, Invite and Leave as equal buttons, two by two.
+- **Call:** `h1` with the room name, the **Switch room** menu (joined rooms and "Another room") and the **Notify me** toggle (a short Add to Home Screen hint instead on iOS in the browser; hidden where unsupported), a grid of tiles, then the controls, kept at the bottom of the screen. Before joining: a full-width primary **Join call**, then Invite and Leave side by side. After: Mic, Camera, Invite and Leave as equal buttons, two by two.
 - **Call controls** are large: at least 5rem tall with a 2rem icon above the label. The label states what is true now: **Mic on**, **Mic off**, **No mic** (blocked or missing), **Camera on**, **Camera off**. On is accent with a filled icon. Mic off and No mic are `--danger` (border, label, 8% tint) with a crossed icon, because not being heard is what a child must notice. Camera off is the normal resting look with a crossed icon. The buttons keep `aria-pressed`, and their accessible names stay "Mic" and "Camera". On a short landscape screen they sit in one row of four. Leave is not destructive: it loses nothing.
+- **Own name:** on your own tile the name is a button with a pencil that opens a Name and Save popover.
+- **Echo:** after an automatic mute, a `.notice` says so and suggests headphones.
 - **Tile:** video, or a round initial on one of eight `oklch` fills at lightness 0.5 (hues 240, 60, 355, 190, 280, 25, 135, 320; classes, because the CSP forbids inline styles), with the name below. Talking: a 3px accent border (the one exception to the single border width, so a child can see it). Muted: a crossed-mic icon with an accessible label.
 
 ## Copy

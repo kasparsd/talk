@@ -10,7 +10,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 describe('signaling', () => {
 	let server;
 	before(async () => {
-		const DATA_DIR = seed('hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok');
+		const DATA_DIR = seed('names', 'other', 'hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok');
 		server = await startServer({ DATA_DIR, MAX_PEERS: '3', TRUST_PROXY: '1' });
 	});
 	after(() => server.stop());
@@ -26,6 +26,24 @@ describe('signaling', () => {
 		await bob.close();
 		assert.deepEqual(await ann.next('peerLeft'), { id: bob.peerId });
 		await ann.close();
+	});
+
+	test('rename is validated and tells the others in the room', async () => {
+		const stranger = await connect(server);
+		assert.equal(await stranger.code('rename', { name: 'x' }), 'not_joined');
+		const ann = await join(server, 'names', 'Ann');
+		const bob = await join(server, 'names', 'Bob');
+		const eve = await join(server, 'other', 'Eve');
+		for (const data of [{}, { name: 7 }, { name: '  ' }, { name: 'a'.repeat(21) }, { name: 'a\u0007b' }]) {
+			assert.equal(await ann.code('rename', data), 'bad_request', JSON.stringify(data));
+		}
+		assert.deepEqual(await ann.ok('rename', { name: ' Anna ' }), { name: 'Anna' });
+		assert.deepEqual(await bob.next('peerRenamed'), { peerId: ann.peerId, name: 'Anna' });
+		assert.deepEqual(bob.notifications, []);
+		const cat = await join(server, 'names', 'Cat');
+		assert.equal(cat.peers[0].name, 'Anna');
+		for (const client of [ann, eve]) assert.ok(client.notifications.every((n) => n.method !== 'peerRenamed'));
+		await Promise.all([stranger, ann, bob, eve, cat].map((client) => client.close()));
 	});
 
 	test('wrong password or unknown room closes, and five lock the address out', async () => {

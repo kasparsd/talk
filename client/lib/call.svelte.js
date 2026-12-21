@@ -1,8 +1,10 @@
 import { Device } from 'mediasoup-client';
+import { currentSubscription } from './notifier.svelte.js';
 
 const BACKOFF = [1000, 2000, 4000, 8000];
 const REQUEST_TIMEOUT = 10_000;
 const ICE_TIMEOUT = 10_000;
+const ECHO_PAUSE = 120_000; // after unmuting, how long not to mute for echo again
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 24 }, facingMode: 'user' };
@@ -19,25 +21,20 @@ function ignoreRejection(error) {
   if (!(error instanceof ServerError && error.code === 'bad_request')) throw error;
 }
 
-/** Errors after which retrying a first join makes no sense: the field to mark, a heading and the fix. */
+/** Errors after which retrying a first join makes no sense: the field to mark and the message's key. */
 const JOIN_ERRORS = {
-  bad_password: { field: 'password', title: 'Wrong room or password', text: 'Ask a grown-up to check them.' },
-  locked_out: { field: 'password', title: 'Too many wrong passwords', text: 'Wait one minute, then try again.' },
-  room_full: { field: 'room', title: 'This room is full', text: 'Try again later.' },
-  bad_request: { field: 'name', title: 'Could not open the room', text: 'Try a simpler name and room.' },
+  bad_password: { field: 'password', key: 'wrongJoin' },
+  locked_out: { field: 'password', key: 'lockedOut' },
+  room_full: { field: 'room', key: 'roomFull' },
+  bad_request: { field: 'name', key: 'badJoin' },
 };
 
-function mediaProblem(error, device, button) {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    return 'Ask a grown-up to open this page with an https:// address.';
-  }
-  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
-    return `Allow the ${device} in your browser, then press ${button}.`;
-  }
-  if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') {
-    return `No ${device} was found.`;
-  }
-  return `Close other apps that use the ${device}, then press ${button}.`;
+/** The key of the message for a microphone ('mic') or camera ('cam') that did not start. */
+function mediaProblem(error, device) {
+  if (!navigator.mediaDevices?.getUserMedia) return 'needHttps';
+  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `${device}Denied`;
+  if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') return `${device}Missing`;
+  return `${device}InUse`;
 }
 
 async function getTrack(constraints) {
@@ -66,6 +63,8 @@ export class Call {
   micOn = $state(true);
   hasMic = $state(false);
   micBusy = $state(false);
+  /** The mic was muted here because it was repeating the others. */
+  echoMuted = $state(false);
   micProblem = $state('');
   camOn = $state(false);
   camBusy = $state(false);
@@ -80,7 +79,10 @@ export class Call {
   #attempt = 0;
   #retryTimer;
   #joinedOnce = false;
+  #entered = false; // the server has accepted a join: later ones are reconnects
+  #pushKey = '';
   #wakeLock = null;
+  #echoAfter = 0;
 
   constructor() {
     document.addEventListener('visibilitychange', () => {
@@ -88,8 +90,22 @@ export class Call {
     });
   }
 
+  get micTrack() {
+    return this.#micTrack;
+  }
+
   get password() {
     return this.#password;
+  }
+
+  /** The server's public key for push subscriptions, known once connected. */
+  get pushKey() {
+    return this.#pushKey;
+  }
+
+  /** A request on the current connection. Rejects when there is none. */
+  request(method, data) {
+    return this.#request(this.#session, method, data);
   }
 
   /** Opens the room, listening only. */
@@ -104,11 +120,18 @@ export class Call {
     this.camOn = false;
     this.joined = false;
     this.micProblem = this.camProblem = '';
-    this.#joinedOnce = false;
+    this.echoMuted = false;
+    this.#echoAfter = 0;
+    this.#joinedOnce = this.#entered = false;
     this.#attempt = 0;
     this.#epoch++;
     this.#connect();
     this.#keepAwake();
+  }
+
+  /** Rejects when the server has not taken the new name. Reconnects use it from then on. */
+  async rename(name) {
+    ({ name: this.name } = await this.request('rename', { name }));
   }
 
   async joinCall() {
@@ -131,8 +154,18 @@ export class Call {
     this.#wakeLock = null;
   }
 
+  muteForEcho() {
+    if (!this.micOn || !this.#micTrack || this.micBusy || Date.now() < this.#echoAfter) return;
+    this.toggleMic();
+    this.echoMuted = true;
+  }
+
   async toggleMic() {
     if (this.micBusy) return;
+    if (this.echoMuted) {
+      this.echoMuted = false;
+      this.#echoAfter = Date.now() + ECHO_PAUSE;
+    }
     if (!this.#micTrack) {
       this.micOn = true;
       await this.#openMic();
@@ -160,14 +193,14 @@ export class Call {
           if (this.camTrack !== track) return;
           this.camTrack = null;
           this.camOn = false;
-          this.camProblem = 'It stopped. Press Camera to try again.';
+          this.camProblem = 'camStopped';
           this.#syncCam();
         };
         this.camTrack = track;
         this.camOn = true;
       } catch (error) {
         if (epoch !== this.#epoch) return;
-        this.camProblem = mediaProblem(error, 'camera', 'Camera');
+        this.camProblem = mediaProblem(error, 'cam');
       } finally {
         if (epoch === this.#epoch) this.camBusy = false;
       }
@@ -195,7 +228,7 @@ export class Call {
       this.micProblem = '';
     } catch (error) {
       if (epoch !== this.#epoch) return;
-      this.micProblem = mediaProblem(error, 'microphone', 'Mic');
+      this.micProblem = mediaProblem(error, 'mic');
     } finally {
       if (epoch === this.#epoch) this.micBusy = false;
     }
@@ -241,7 +274,7 @@ export class Call {
         track.stop();
         this.camTrack = null;
         this.camOn = false;
-        this.camProblem = 'It could not be shared. Press Camera to try again.';
+        this.camProblem = 'camNotShared';
         throw error;
       }
     });
@@ -293,7 +326,17 @@ export class Call {
   }
 
   async #start(s) {
-    const joined = await this.#request(s, 'join', { password: this.#password, room: this.room, name: this.name });
+    const pushEndpoint = (await currentSubscription())?.endpoint;
+    this.#check(s);
+    const joined = await this.#request(s, 'join', {
+      password: this.#password,
+      room: this.room,
+      name: this.name,
+      rejoin: this.#entered,
+      pushEndpoint,
+    });
+    this.#entered = true;
+    this.#pushKey = joined.pushKey;
     // Assigned before any further await so that later peerJoined/peerLeft apply on top.
     this.selfId = joined.peerId;
     this.peers = joined.peers.map(({ id, name }) => this.#newPeer(id, name));
@@ -359,7 +402,7 @@ export class Call {
 
   #request(s, method, data = {}) {
     return new Promise((resolve, reject) => {
-      if (s !== this.#session || s.ws.readyState !== WebSocket.OPEN) {
+      if (!s || s !== this.#session || s.ws.readyState !== WebSocket.OPEN) {
         reject(new Error('Not connected'));
         return;
       }
@@ -405,6 +448,11 @@ export class Call {
       case 'peerJoined':
         this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name)];
         break;
+      case 'peerRenamed': {
+        const peer = this.peers.find((p) => p.id === data.peerId);
+        if (peer) peer.name = data.name;
+        break;
+      }
       case 'peerLeft':
         for (const [id, entry] of s.consumers) {
           if (entry.peerId === data.id) this.#removeConsumer(s, id);

@@ -28,7 +28,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_
 
 | method | request data | response data |
 |---|---|---|
-| `join` | `{ password, room, name }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }] }` |
+| `join` | `{ password, room, name, rejoin?, pushEndpoint? }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }], pushKey }` |
 | `createTransport` | `{ direction: "send" \| "recv" }` | `{ id, iceParameters, iceCandidates, dtlsParameters }` |
 | `connectTransport` | `{ transportId, dtlsParameters }` | `{}` |
 | `ready` | `{ rtpCapabilities }` | `{}` |
@@ -61,6 +61,23 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_
 Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer`. `paused` in `newConsumer` says whether the **sender** is muted.
 
 `newConsumer` for existing producers follows the `ready` response. A client handles notifications in the order received, so `consumerClosed` can never overtake its `newConsumer`.
+
+## Renaming
+
+`rename` `{ name }` → `{ name }`. Needs a joined socket; `name` is validated and normalised as in `join`, and the response carries the stored value. Everyone else in the room gets the notification `peerRenamed` `{ peerId, name }`. Renaming notifies no absent device.
+
+## Notifications for absent people
+
+| method | request data | response data |
+|---|---|---|
+| `subscribe` | `{ subscription: { endpoint, keys: { p256dh, auth } } }` | `{}` |
+| `unsubscribe` | `{ endpoint }` | `{}` |
+
+- Both need a joined socket and act on that room only. `subscribe` is idempotent per endpoint and room; the client repeats it each time it opens a room with notifications on.
+- `pushKey` is the server's VAPID public key (base64url), for `pushManager.subscribe`.
+- `rejoin: true` marks an automatic reconnect, which notifies nobody. `pushEndpoint` tells the server which device is in the room, so it is not notified while there; `subscribe` does the same.
+- `endpoint` must be an HTTPS URL of a known push service (`fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`), at most 1000 characters. Otherwise `bad_request`. A full room list answers `limit`.
+- The push payload is JSON: `{ "room": "cousins", "name": "Anna" }`.
 
 ## Administration
 

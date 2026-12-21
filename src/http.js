@@ -26,6 +26,15 @@ function isAppPath(path) {
 	return path === '/' || path === '/admin' || (path.startsWith('/room/') && isRoomName(path.slice('/room/'.length)));
 }
 
+// The origin the browser used, for the absolute URLs that link previews need.
+// Both headers come from the client, so only a plain host[:port] gets into the page.
+function originOf(req, trustProxy) {
+	const host = req.headers.host ?? '';
+	if (host.length > 255 || !/^(?:[a-z0-9.-]+|\[[a-f0-9:.]+\])(?::\d{1,5})?$/i.test(host)) return '';
+	const forwarded = trustProxy && req.headers['x-forwarded-proto']?.split(',').at(-1).trim();
+	return `${req.socket.encrypted || forwarded === 'https' ? 'https' : 'http'}://${host}`;
+}
+
 // The build output is a few small files: load them once, so request paths never touch the filesystem.
 function loadFiles(root) {
 	const files = new Map();
@@ -50,7 +59,7 @@ function loadFiles(root) {
 	return files;
 }
 
-export function createRequestHandler(root) {
+export function createRequestHandler(root, { trustProxy = false } = {}) {
 	const files = loadFiles(root);
 
 	return (req, res) => {
@@ -72,6 +81,9 @@ export function createRequestHandler(root) {
 
 		const file = files.get(isAppPath(path) ? '/index.html' : path);
 		if (!file) return text(404, 'Not found');
-		send(200, file.type, file.body, { 'Cache-Control': file.cache });
+		const body = file.type.startsWith('text/html')
+			? file.body.toString().replaceAll('%ORIGIN%', originOf(req, trustProxy))
+			: file.body;
+		send(200, file.type, body, { 'Cache-Control': file.cache });
 	};
 }
