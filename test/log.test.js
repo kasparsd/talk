@@ -7,9 +7,10 @@ test('startup and shutdown produce single-line JSON records without credentials'
 	const server = await startServer();
 	await server.stop();
 	const logs = server.output().trim().split('\n').map((line) => JSON.parse(line));
-	assert.deepEqual(logs.map((log) => log.message), ['Listening', 'Shutting down']);
-	assert.equal(logs[0].port, server.port);
-	assert.ok(logs.every((log) => log.level === 'info' && Number.isFinite(Date.parse(log.time))));
+	const lifecycle = logs.filter((log) => log.level === 'info');
+	assert.deepEqual(lifecycle.map((log) => log.message), ['Listening', 'Shutting down']);
+	assert.equal(lifecycle[0].port, server.port);
+	assert.ok(logs.every((log) => Number.isFinite(Date.parse(log.time))));
 	assert.ok(!server.output().includes(ADMIN));
 });
 

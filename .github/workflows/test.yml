@@ -44,26 +44,12 @@ jobs:
       - if: github.event_name != 'pull_request'
         run: npx changesets status
 
+  # Main runs these same tests in publish-image.yml before tagging.
   image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          load: true
-          tags: talk:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Test with only the packaged server dependencies
-        run: docker run --rm -v "$PWD/test:/app/test:ro" -v "$PWD/client:/app/client:ro" talk:ci node --test
-      - name: Start the image and wait until it is healthy
-        run: |
-          docker run -d --name talk -e ADMIN_PASSWORD=ci-admin-password talk:ci
-          for _ in $(seq 30); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' talk)" = healthy ] && exit 0
-            sleep 2
-          done
-          docker logs talk
-          exit 1
+    if: github.event_name != 'push'
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    uses: ./.github/workflows/image.yml
+    with:
+      arch: ${{ matrix.arch }}

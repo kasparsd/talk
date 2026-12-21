@@ -35,7 +35,7 @@ RUN cd node_modules && rm -rf mediasoup/worker mediasoup/npm-scripts.mjs \
 
 FROM alpine:${ALPINE}
 ENV NODE_ENV=production HOST=0.0.0.0 DATA_DIR=/data
-RUN apk add --no-cache libstdc++ && addgroup -g 1000 node && adduser -D -u 1000 -G node node \
+RUN apk add --no-cache libstdc++ libatomic && addgroup -g 1000 node && adduser -D -u 1000 -G node node \
  && mkdir -m 700 /data && chown node:node /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
