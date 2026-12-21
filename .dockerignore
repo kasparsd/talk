@@ -1,0 +1,10 @@
+# Allow only what the image needs, so .env, data/, node_modules/ and dist/ never reach the build.
+*
+!package.json
+!package-lock.json
+!vite.config.js
+!src
+!client
+**/.env*
+**/node_modules
+**/.DS_Store

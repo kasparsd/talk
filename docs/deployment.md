@@ -2,6 +2,25 @@
 
 You need a Linux server with Node.js 22 or newer, a DNS name, and a TLS certificate. Browsers only allow the microphone on HTTPS (or `localhost`).
 
+## Docker (recommended)
+
+CI publishes `ghcr.io/kasparsd/talk` ([releases](releases.md)). `edge` follows `main`; to stay on a release, set `TALK_IMAGE=ghcr.io/kasparsd/talk:0.1.0` in `.env`. The server needs only [`compose.yaml`](../compose.yaml) and a `.env`:
+
+```ini
+ADMIN_PASSWORD=a-long-password-only-you-know
+ANNOUNCED_ADDRESS=talk.example.com
+TRUST_PROXY=1
+# HTTP_PORT=3010    if 3000 is taken
+```
+
+```bash
+chmod 600 .env && docker compose pull && docker compose up -d
+```
+
+To update, run the last command again. Rooms are kept in the `data` volume. Then set up [the media port](#3-open-the-media-port) and [nginx](#4-nginx) as below, using your `HTTP_PORT` in `proxy_pass`.
+
+The rest of step 1, step 2 and step 5 are only for running without Docker.
+
 ## 1. Install
 
 ```bash

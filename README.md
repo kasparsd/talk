@@ -48,7 +48,8 @@ This README is the root; everything else lives in [docs/](docs/).
 | [Architecture](docs/architecture.md) | Design decisions, layout, configuration, limits |
 | [Protocol](docs/protocol.md) | WebSocket signaling contract |
 | [Interface](docs/ui.md) | Look, layout and copy rules |
-| [Deployment](docs/deployment.md) | Server setup, nginx, TLS, firewall, troubleshooting |
+| [Deployment](docs/deployment.md) | Docker or Node setup, nginx, TLS, firewall, troubleshooting |
+| [Releases](docs/releases.md) | Release notes, versions and the published image |
 
 Inspired by [MiroTalk SFU](https://github.com/miroslavpejic85/mirotalksfu), written from scratch and much smaller.
 

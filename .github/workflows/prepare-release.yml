@@ -1,0 +1,55 @@
+name: Prepare release
+
+# Pending release notes open or update the release pull request.
+# The pull request is opened with GITHUB_TOKEN, so its own test runs wait for approval;
+# dispatching the test workflow starts them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.changeset/**'
+      - '.github/workflows/prepare-release.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: version
+        run: |
+          npx changesets version --json > "$RUNNER_TEMP/version.json"
+          [ "$(jq -r .changed "$RUNNER_TEMP/version.json")" = true ] || exit 0
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          {
+            echo "title=Release $(jq -r '.releases[0].nextVersion' "$RUNNER_TEMP/version.json")"
+            echo "body<<BODY_END"
+            jq -r '.releases[0].changelog' "$RUNNER_TEMP/version.json"
+            echo "BODY_END"
+          } >> "$GITHUB_OUTPUT"
+      - uses: peter-evans/create-pull-request@v8
+        if: steps.version.outputs.title != ''
+        with:
+          commit-message: ${{ steps.version.outputs.title }}
+          branch: release/next
+          delete-branch: true
+          title: ${{ steps.version.outputs.title }}
+          body: ${{ steps.version.outputs.body }}
+      - if: steps.version.outputs.title != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run test.yml --ref release/next

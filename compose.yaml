@@ -1,0 +1,22 @@
+# Needs ADMIN_PASSWORD (12+ characters) and ANNOUNCED_ADDRESS in .env, see .env.example.
+# A server needs only this file and .env: docker compose pull && docker compose up -d
+# From a source checkout: docker compose up -d --build
+services:
+  talk:
+    build: .
+    image: ${TALK_IMAGE:-ghcr.io/kasparsd/talk:edge}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-3000}:3000" # HTTP, for nginx on the host
+      - "44444:44444/udp" # media
+      - "44444:44444/tcp"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD (at least 12 characters) in .env}
+      ANNOUNCED_ADDRESS: ${ANNOUNCED_ADDRESS:-}
+      # 1 is right behind nginx. Use 0 if browsers reach the container directly.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    volumes:
+      - data:/data
+
+volumes:
+  data:
