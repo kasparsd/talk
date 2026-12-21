@@ -15,13 +15,16 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 - Two steps in: **Join room** shows and plays who is there; **Join call** is what asks for the microphone. Until then you are visible to others as muted, so nobody listens unseen.
 - Optional camera, **off by default** (privacy, and CPU for the game).
 - Mute, camera on/off, leave.
+- Screen sharing from computers, one person at a time; phones and tablets can watch. No system sound, nothing recorded.
+- Anyone can mute another person or stop their screen share; nobody can turn another person's mic, camera or screen on.
+- Grid or active-speaker view. `/?mock=8` shows a pretend room for trying the screens.
 - English and Latvian, following the browser until someone picks one.
 - People can rename themselves without leaving.
 - A safety net against echo and howling: a device that hears itself mutes its own mic and says why.
 - Shows who is talking.
 - Admin page, protected by the admin password: list rooms and who is in them, create and delete rooms, add and revoke join passwords, copy invite links.
 - Invite link (`/room/<name>#<password>`) that carries the room and a join password.
-- An invite link asks only for a name. A **Switch room** menu returns to rooms this device has joined.
+- An invite link asks only for a name. A room dropdown returns to rooms this device has joined.
 - Installable to the home screen, with opt-in **Notify me** per room: a notification when someone enters. It goes through the browser vendor's push service, encrypted to the device.
 - Link previews that name the app, never a room or password.
 - Automatic reconnect after network drops and server restarts.
@@ -29,7 +32,7 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 
 ## Out of scope
 
-Text chat, screen sharing, recording, file transfer, user accounts, self-service room creation, moderation tools beyond revoking a password, a database, native apps, multi-server scaling. Each adds surface area that the use case does not need. Recording is deliberately absent because the users are children.
+Text chat, recording, file transfer, user accounts, self-service room creation, moderation tools beyond revoking a password, a database, native apps, multi-server scaling. Each adds surface area that the use case does not need. Recording is deliberately absent because the users are children.
 
 ## Trust model
 

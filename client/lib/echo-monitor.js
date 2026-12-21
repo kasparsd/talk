@@ -26,6 +26,9 @@ export function watchEcho(micTrack, remoteTracks, onEcho) {
 
   async function start() {
     context = new AudioContext();
+    context.onstatechange = () => {
+      if (!closed && context.state !== 'running') context.resume().catch(() => {});
+    };
     await context.audioWorklet.addModule('/levels.js');
     if (closed) return;
     const source = (track) => context.createMediaStreamSource(new MediaStream([track]));

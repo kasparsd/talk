@@ -8,6 +8,9 @@
   // Moving between screens is a normal page load, so the path never changes under this component.
   const admin = /^\/admin\/?$/.test(location.pathname);
 
+  // A made-up call to try the screen with: /?mock=8
+  const mock = location.pathname === '/' && new URLSearchParams(location.search).has('mock');
+
   const call = new Call();
   const invite = readInvite();
   const room = invite.room || load('room');
@@ -65,6 +68,10 @@
 
 {#if admin}
   <AdminScreen />
+{:else if mock}
+  {#await import('./components/MockScreen.svelte') then { default: MockScreen }}
+    <MockScreen />
+  {/await}
 {:else if call.status === 'idle'}
   <JoinScreen bind:fields error={call.error} errorCode={call.errorCode} onjoin={join} />
 {:else}

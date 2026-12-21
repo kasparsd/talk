@@ -1,19 +1,56 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
-  import LanguageSwitcher from './LanguageSwitcher.svelte';
+  import Settings from './Settings.svelte';
   import { untrack } from 'svelte';
   import { watchEcho } from '../lib/echo-monitor.js';
   import { Copier } from '../lib/copier.svelte.js';
   import { Notifier } from '../lib/notifier.svelte.js';
-  import { inviteLink, recentRooms } from '../lib/settings.js';
+  import { isIOS } from '../lib/platform.js';
+  import { inviteLink, load, recentRooms, save } from '../lib/settings.js';
   import CopyResult from './CopyResult.svelte';
   import Icon from './Icon.svelte';
   import Rename from './Rename.svelte';
+  import ShareTile from './ShareTile.svelte';
   import Tile from './Tile.svelte';
 
-  let { call, onanother } = $props();
+  // `extra` is what a mock call adds to Settings; it has no Notify me.
+  let { call, onanother, extra } = $props();
 
-  let others = $state.raw([]); // read when the room menu opens
+  const HOLD = 2000; // how long someone has to talk before the spotlight moves to them
+  const VIEWS = ['grid', 'speaker'];
+
+  let view = $state(load('view') === 'speaker' ? 'speaker' : 'grid');
+  let spotId = $state(null);
+
+  // The last one who talked for a while, never yourself while others are there.
+  const spotlight = $derived(call.peers.find((peer) => peer.id === spotId) ?? call.peers[0]);
+
+  // Someone else's screen takes the large spot in both views. Your own is not shown back to you.
+  const sharer = $derived(call.peers.find((peer) => peer.screen));
+  const large = $derived(sharer || view === 'speaker');
+
+  $effect(() => {
+    const id = call.speakerId;
+    if (!call.peers.some((peer) => peer.id === id && !peer.muted)) return;
+    const timer = setTimeout(() => (spotId = id), HOLD);
+    return () => clearTimeout(timer);
+  });
+
+  function show(next) {
+    view = next;
+    save('view', next);
+  }
+
+  // Other rooms this device has been in. They do not change during a call.
+  const others = recentRooms().filter(({ room }) => room !== untrack(() => call.room));
+
+  function switchRoom(event) {
+    const room = event.currentTarget.value;
+    event.currentTarget.value = call.room; // for coming back to this page
+    const known = others.find((other) => other.room === room);
+    if (known) location.assign(inviteLink(known.room, known.password));
+    else onanother();
+  }
 
   let screen;
   const copier = new Copier();
@@ -24,9 +61,9 @@
     if (call.status === 'connected') untrack(() => notifier.resume());
   });
 
-  // Only while the mic is on.
+  // Only while the mic is on. Not on iOS: a second user of the audio there can disturb the call.
   $effect(() => {
-    if (!(call.joined && call.micOn && call.hasMic)) return;
+    if (isIOS() || !(call.joined && call.micOn && call.hasMic && call.micTrack)) return;
     const others = call.peers.flatMap((peer) => peer.audio ?? []);
     return untrack(() => watchEcho(call.micTrack, others, () => call.muteForEcho()));
   });
@@ -54,6 +91,11 @@
     for (const media of screen.querySelectorAll('audio, video')) media.play().catch(() => (call.needsTap = true));
   }
 
+  // iOS pauses sound and video behind another app and does not always start them again.
+  function comeBack() {
+    if (document.visibilityState === 'visible') playAll();
+  }
+
   function joinCall() {
     playAll(); // this press is a gesture: unblock any sound
     call.joinCall();
@@ -62,41 +104,76 @@
   const focus = (element) => element.focus();
 </script>
 
-<main class="call" bind:this={screen}>
-  <LanguageSwitcher />
-  <header class="row">
-    <div>
-      <h1 tabindex="-1" {@attach focus}>{call.room}</h1>
-      <button class="link" popovertarget="rooms">{t('switchRoom')}</button>
-    </div>
-    {#if notifier.state !== 'unsupported' && notifier.state !== 'install'}
-      <button
-        aria-pressed={notifier.state === 'on'}
-        aria-busy={notifyBusy || undefined}
-        aria-disabled={notifyBusy || (call.status !== 'connected' && notifier.state !== 'blocked') || undefined}
-        onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && notifier.toggle()}
-      >
-        <Icon name={notifier.state === 'blocked' ? 'bellOff' : 'bell'} />
-        {t(
-          { starting: 'turningOn', stopping: 'turningOff', blocked: 'notifyBlocked' }[notifier.state] ?? 'notifyMe',
-        )}
+<svelte:document onvisibilitychange={comeBack} />
+<svelte:window onpageshow={comeBack} />
+
+{#snippet selfTile()}
+  <Tile
+    name={call.name}
+    self
+    muted={!call.micOn || !call.hasMic}
+    video={call.camTrack}
+    speaking={call.selfId !== null && call.speakerId === call.selfId && call.micOn}
+  />
+{/snippet}
+
+{#snippet peerTile(peer)}
+  <Tile
+    name={peer.name}
+    muted={peer.muted}
+    video={peer.videoPaused ? null : peer.video}
+    speaking={call.speakerId === peer.id && !peer.muted}
+    onmute={() => call.mutePeer(peer.id)}
+  />
+{/snippet}
+
+<main class={['call', large ? 'speaker' : 'grid']} bind:this={screen}>
+  <div class="bar">
+    <div class="toolbar">
+      <label class="rooms" title={call.room}>
+        <Icon name="room" />
+        <span class="sr">{t('room')}</span>
+        <span class="picker">
+          <select value={call.room} onchange={switchRoom}>
+            <option value={call.room}>{call.room}</option>
+            {#each others as { room } (room)}
+              <option value={room}>{room}</option>
+            {/each}
+            <option value="">{t('anotherRoom')}</option>
+          </select>
+        </span>
+      </label>
+      <button class="invite" aria-label={t('invite')} title={t('invite')} onclick={() => copier.copy(inviteLink(call.room, call.password))}>
+        <Icon name="invite" />
       </button>
-    {/if}
-  </header>
-  <div
-    id="rooms"
-    class="menu"
-    popover
-    aria-label={t('switchRoom')}
-    onbeforetoggle={() => (others = recentRooms().filter(({ room }) => room !== call.room))}
-  >
-    {#each others as { room, password } (room)}
-      <button onclick={() => location.assign(inviteLink(room, password))}>{room}</button>
-    {/each}
-    <button onclick={onanother}>{t('anotherRoom')}</button>
+      <div class="views" role="group" aria-label={t('view')}>
+        {#each VIEWS as name (name)}
+          <button aria-label={t(name)} title={t(name)} aria-pressed={view === name} onclick={() => show(name)}>
+            <Icon {name} />
+          </button>
+        {/each}
+      </div>
+      <Settings {extra} />
+    </div>
+    <header class="row">
+      <h1 class="sr" tabindex="-1" {@attach focus}>{call.room}</h1>
+      {#if !call.mock && notifier.state !== 'unsupported' && notifier.state !== 'install'}
+        <button
+          aria-pressed={notifier.state === 'on'}
+          aria-busy={notifyBusy || undefined}
+          aria-disabled={notifyBusy || (call.status !== 'connected' && notifier.state !== 'blocked') || undefined}
+          onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && notifier.toggle()}
+        >
+          <Icon name={notifier.state === 'blocked' ? 'bellOff' : 'bell'} />
+          {t(
+            { starting: 'turningOn', stopping: 'turningOff', blocked: 'notifyBlocked' }[notifier.state] ?? 'notifyMe',
+          )}
+        </button>
+      {/if}
+    </header>
   </div>
   <Rename {call} />
-  {#if notifier.state === 'install'}
+  {#if notifier.state === 'install' && !call.mock}
     <p class="hint">{t('addToHomeScreen')}</p>
   {/if}
   <div class={notifier.problem && 'problem'} role="alert">
@@ -108,8 +185,11 @@
     {#if call.micProblem}<strong>{t('listeningOnly')}</strong>{t(call.micProblem)}{/if}
   </p>
   <p class="notice" role="status">
-    {#if call.echoMuted}<strong>{t('echoMuted')[0]}</strong>{t('echoMuted')[1]}{/if}
+    {#if call.shareStoppedBy}<strong>{t('shareStoppedBy', call.shareStoppedBy)}</strong>{/if}
   </p>
+  <div class={call.screenProblem && 'problem'} role="alert">
+    {#if call.screenProblem}<strong>{t(call.screenProblem)[0]}</strong>{t(call.screenProblem)[1]}{/if}
+  </div>
   <div class={call.camProblem && 'problem'} role="alert">
     {#if call.camProblem}<strong>{t('cameraIsOff')}</strong>{t(call.camProblem)}{/if}
   </div>
@@ -121,23 +201,38 @@
   {/if}
   <CopyResult {copier} />
 
-  <ul class="tiles">
-    <Tile
-      name={call.name}
-      self
-      muted={!call.micOn || !call.hasMic}
-      video={call.camTrack}
-      speaking={call.selfId !== null && call.speakerId === call.selfId && call.micOn}
-    />
-    {#each call.peers as peer (peer.id)}
-      <Tile
-        name={peer.name}
-        muted={peer.muted}
-        video={peer.videoPaused ? null : peer.video}
-        speaking={call.speakerId === peer.id && !peer.muted}
-      />
-    {/each}
-  </ul>
+  {#if large}
+    {@const main = sharer ? null : spotlight}
+    <div class="stage">
+      <ul class="spot">
+        {#if sharer}
+          <ShareTile name={sharer.name} track={sharer.screen} onstop={() => call.stopShare(sharer.id)} />
+        {:else if main}
+          <!-- A new tile per person, so an open Mute menu cannot move to someone else. -->
+          {#key main.id}
+            {@render peerTile(main)}
+          {/key}
+        {:else}
+          {@render selfTile()}
+        {/if}
+      </ul>
+      {#if sharer || main}
+        <ul class="strip">
+          {@render selfTile()}
+          {#each call.peers as peer (peer.id)}
+            {#if peer.id !== main?.id}{@render peerTile(peer)}{/if}
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else}
+    <ul class="tiles">
+      {@render selfTile()}
+      {#each call.peers as peer (peer.id)}
+        {@render peerTile(peer)}
+      {/each}
+    </ul>
+  {/if}
 
   {#each call.peers as peer (peer.id)}
     {#if peer.audio}
@@ -145,43 +240,67 @@
     {/if}
   {/each}
 
-  <nav aria-label={t('callControls')}>
-    {#if call.joined}
-      <button
-        {@attach focus}
-        class={{ off: !(call.micOn && call.hasMic) }}
-        aria-label={t('mic')}
-        aria-pressed={call.micOn && call.hasMic}
-        aria-busy={call.micBusy || undefined}
-        aria-disabled={call.micBusy || undefined}
-        onclick={() => call.toggleMic()}
-      >
-        <Icon name={call.micOn && call.hasMic ? 'mic' : 'micOff'} />
-        {t(call.micBusy ? 'starting' : !call.hasMic ? 'noMic' : call.micOn ? 'micOn' : 'micOff')}
+  <div class="dock">
+    <!-- Someone else turned this mic off: said next to the controls, and stays until it is on again. -->
+    <div role="status">
+      {#if call.mutedBy || call.echoMuted}
+        <div class="snackbar">
+          <p>
+            {#if call.mutedBy}
+              <strong>{t('mutedBy', call.mutedBy)}</strong>
+            {:else}
+              <strong>{t('echoMuted')[0]}</strong>{t('echoMuted')[1]}
+            {/if}
+          </p>
+          <button onclick={() => call.toggleMic()}>{t('unmute')}</button>
+        </div>
+      {/if}
+    </div>
+    <nav aria-label={t('callControls')}>
+      {#if call.joined}
+        <button
+          {@attach focus}
+          class={{ off: !call.hasMic }}
+          aria-label={t('mic')}
+          aria-pressed={call.micOn && call.hasMic}
+          aria-busy={call.micBusy || undefined}
+          aria-disabled={call.micBusy || undefined}
+          onclick={() => call.toggleMic()}
+        >
+          <Icon name={call.micOn && call.hasMic ? 'mic' : 'micOff'} />
+          {t(call.micBusy ? 'starting' : !call.hasMic ? 'noMic' : call.micOn ? 'micOn' : 'micOff')}
+        </button>
+        <button
+          aria-label={t('camera')}
+          aria-pressed={call.camOn}
+          aria-busy={call.camBusy || undefined}
+          aria-disabled={call.camBusy || undefined}
+          onclick={() => call.toggleCam()}
+        >
+          <Icon name={call.camOn ? 'cam' : 'camOff'} />
+          {t(call.camBusy ? 'starting' : call.camOn ? 'cameraOn' : 'cameraOff')}
+        </button>
+        {#if call.canShare}
+          <button
+            aria-pressed={!!call.screenTrack}
+            aria-busy={call.screenBusy || undefined}
+            aria-disabled={call.screenBusy || (!!sharer && !call.screenTrack) || undefined}
+            onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && call.toggleScreen()}
+          >
+            <Icon name="screen" />
+            {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
+          </button>
+        {/if}
+      {:else}
+        <button class="primary" onclick={joinCall}>
+          <Icon name="join" />
+          {t('joinCall')}
+        </button>
+      {/if}
+      <button onclick={() => call.leave()}>
+        <Icon name="leave" />
+        {t('leave')}
       </button>
-      <button
-        aria-label={t('camera')}
-        aria-pressed={call.camOn}
-        aria-busy={call.camBusy || undefined}
-        aria-disabled={call.camBusy || undefined}
-        onclick={() => call.toggleCam()}
-      >
-        <Icon name={call.camOn ? 'cam' : 'camOff'} />
-        {t(call.camBusy ? 'starting' : call.camOn ? 'cameraOn' : 'cameraOff')}
-      </button>
-    {:else}
-      <button class="primary" onclick={joinCall}>
-        <Icon name="join" />
-        {t('joinCall')}
-      </button>
-    {/if}
-    <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>
-      <Icon name="invite" />
-      {t('invite')}
-    </button>
-    <button onclick={() => call.leave()}>
-      <Icon name="leave" />
-      {t('leave')}
-    </button>
-  </nav>
+    </nav>
+  </div>
 </main>

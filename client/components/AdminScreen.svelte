@@ -1,6 +1,6 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
-  import LanguageSwitcher from './LanguageSwitcher.svelte';
+  import Settings from './Settings.svelte';
   import { Admin } from '../lib/admin.svelte.js';
   import { cleanRoom } from '../lib/settings.js';
   import AdminRoom from './AdminRoom.svelte';
@@ -60,7 +60,7 @@
 </script>
 
 <main>
-  <LanguageSwitcher />
+  <Settings />
   {#if admin.rooms === null}
     <h1>{t('admin')}</h1>
     <form onsubmit={login} novalidate>

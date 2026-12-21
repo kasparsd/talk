@@ -43,7 +43,7 @@ strong { display: block; }
 h1:focus { outline: none; } /* focused only so that screen readers start at the top of the call */
 
 label { display: block; }
-input, button {
+input, button, select {
   font: inherit;
   min-block-size: var(--target);
   padding: var(--space-1) var(--space-2);
@@ -68,7 +68,7 @@ button {
 :where(main, form, details, .problem, .notice) > button { display: flex; inline-size: 100%; }
 .destructive { color: var(--danger); font-weight: 600; }
 .primary { border-color: transparent; background: var(--accent); color: Canvas; font-weight: 600; }
-/* On (accent) and off-and-noticeable (danger: the mic) are the same look in two tones. */
+/* On (accent) and off-and-noticeable (danger: no mic) are the same look in two tones. */
 button[aria-pressed="true"] { --tone: var(--accent); }
 button.off { --tone: var(--danger); }
 button:is([aria-pressed="true"], .off) {
@@ -194,19 +194,82 @@ label + input + .problem { margin-block-start: var(--space-1); }
 
 /* The call: the controls stay at the bottom of the screen. */
 .call { display: flex; flex-direction: column; min-block-size: 100vh; min-block-size: 100dvh; padding-block-end: 0; }
-.call > header > :first-child { flex-basis: 8rem; }
-.call > header .link { padding-inline: 0; }
+.call header > * { margin-block-start: 0; }
 /* A popover, centred by the browser. */
-.menu { margin: auto; inline-size: min(20rem, 100% - 2 * var(--space-2)); padding: var(--space-2); border: var(--rule); border-radius: var(--radius); }
-.menu > button { display: flex; inline-size: 100%; }
-.menu > * + * { margin-block-start: var(--space-1); }
-.menu::backdrop { background: color-mix(in srgb, black 50%, transparent); }
-.call > header > button { margin-block-start: 0; }
 .hint { color: var(--quiet); font-size: var(--small); }
-.name button { min-inline-size: 0; padding-inline: var(--space-1); }
-.menu.top { margin-block-start: var(--space-4); }
-.languages { display: flex; justify-content: flex-end; gap: var(--space-1); }
-.languages button { font-size: var(--small); }
+/* Your own tile is one button. */
+.tile > .edit { position: absolute; inset: 0; border: 0; background: none; }
+.tile > .edit:focus-visible { outline-offset: -4px; }
+.tile > .edit:active:not(:disabled) { background: color-mix(in srgb, CanvasText 8%, transparent); }
+dialog {
+  margin: auto;
+  inline-size: min(20rem, 100% - 2 * var(--space-2));
+  padding: 0;
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: Canvas;
+  color: CanvasText;
+}
+.menu {
+  margin: auto;
+  inline-size: min(16rem, 100% - 2 * var(--space-2));
+  padding: var(--space-2);
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: Canvas;
+  color: CanvasText;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.menu > button { inline-size: 100%; margin-block-start: var(--space-2); }
+.menu::backdrop, dialog::backdrop { background: color-mix(in srgb, black 50%, transparent); }
+dialog > form { padding: var(--space-2); }
+/* The gear, at the end of the top bar. Its popover opens under it where the browser can place it there. */
+.settings { display: flex; justify-content: flex-end; margin-inline-start: auto; }
+.settings > button { inline-size: var(--target); padding: 0; }
+.settings .menu { text-align: start; }
+.settings .menu > * + * { margin-block-start: var(--space-1); }
+.settings h2 { font-size: var(--small); margin-block: var(--space-2) 0; }
+.settings h2:first-child { margin-block-start: 0; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+@supports (position-area: bottom span-left) {
+  .settings .menu { position-area: bottom span-left; margin: var(--space-1) 0 0; }
+}
+.views button { inline-size: var(--target); padding-inline: 0; }
+/* A door icon beside the dropdown, so the box holds only the room's name. */
+.rooms {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  max-inline-size: 14rem;
+}
+.rooms .icon { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
+.picker { display: flex; flex: 1; min-inline-size: 0; position: relative; }
+/* Our own chevron: the browser's sits against the edge and cannot be moved. */
+.rooms select { flex: 1; inline-size: 0; font-weight: 600; text-overflow: ellipsis; appearance: none; padding-block: 0; padding-inline: var(--space-1) 2rem; background: var(--fill); cursor: pointer; }
+.picker::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 0.35rem);
+  inset-inline-end: 0.8rem;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  pointer-events: none;
+}
+.call header { justify-content: flex-end; }
+.views { display: flex; }
+/* One control with two choices, joined so the top bar has room. */
+.views button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.views button:last-child { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+.views button[aria-pressed="true"] { position: relative; }
+.toolbar > .invite { padding-inline: 0; }
+.toolbar { display: flex; justify-content: space-between; gap: var(--space-1); }
+.bar > * + * { margin-block-start: var(--space-2); }
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - var(--space-1) / 2), 1fr));
@@ -214,7 +277,7 @@ label + input + .problem { margin-block-start: var(--space-1); }
   padding: 0;
   list-style: none;
 }
-.tile { overflow: hidden; border: var(--rule); border-radius: var(--radius); }
+.tile { position: relative; overflow: hidden; border: var(--rule); border-radius: var(--radius); }
 .tile[data-speaking] { border-color: var(--accent); outline: 2px solid var(--accent); }
 .picture { display: grid; place-items: center; aspect-ratio: 4 / 3; }
 .picture video { grid-area: 1 / 1; inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; }
@@ -237,23 +300,129 @@ label + input + .problem { margin-block-start: var(--space-1); }
 .c5 { background: oklch(0.5 0.15 25); }
 .c6 { background: oklch(0.5 0.12 135); }
 .c7 { background: oklch(0.5 0.17 320); }
-.name { display: flex; justify-content: center; align-items: center; gap: var(--space-1); padding: var(--space-1); font-size: var(--small); }
+/* One tight line, so the picture gets the room. */
+.name { display: flex; align-items: center; gap: 0.25rem; min-inline-size: 0; padding: 0.125rem var(--space-1); font-size: 0.75rem; line-height: 1.25rem; white-space: nowrap; }
+.name .who, .share .name > span { overflow: hidden; min-inline-size: 0; text-overflow: ellipsis; }
+.name .you { flex: none; }
+.name .icon { inline-size: 1rem; block-size: 1rem; }
+/* The same on any picture, bright or dark, so its colours do not follow the theme. */
+.muted {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-start: var(--space-1);
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 75%);
+  color: white;
+  cursor: default;
+  pointer-events: none;
+  forced-color-adjust: none; /* without its fill the white icon would be lost */
+}
+.muted .icon { inline-size: 0.875rem; block-size: 0.875rem; }
+.strip .muted { inset-block-start: 2px; inset-inline-start: 2px; inline-size: 1.25rem; block-size: 1.25rem; }
+/* Your name is what the pencil edits. It looks like a button; the whole tile is the one that is pressed. */
+.name .pencil {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-inline-start: auto;
+  border: var(--rule);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, CanvasText 8%, Canvas); /* opaque: it sits over the picture */
+}
+.name .pencil .icon { inline-size: 1.125rem; block-size: 1.125rem; }
+/* The name is a filled pill on the picture, without a border: only the pencil beside it can be pressed. */
+.tile:not(.share) .name { position: absolute; inset: auto 0.375rem 0.375rem; align-items: flex-end; padding: 0; pointer-events: none; }
+.tag {
+  display: flex;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, Canvas 80%, transparent);
+}
+.strip .tile:not(.share) .name { inset: auto 0.25rem 0.25rem; }
+.strip .tag { padding-inline: 0.25rem; }
+.strip .name .pencil { inline-size: 1.5rem; block-size: 1.5rem; }
+.tile:has(> .edit:hover) .pencil { border-color: var(--accent); }
+
+/* Speaker view: one large tile takes the free height, the others are a strip that scrolls. */
+.stage { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--space-1); min-block-size: 17rem; }
+.spot, .strip { display: flex; gap: var(--space-1); padding: 0; list-style: none; }
+.spot { flex: 1 1 0; min-block-size: 0; }
+/* Name and Mute share a line, so the picture keeps the height. */
+.spot .tile { display: grid; flex: 1; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; align-items: center; min-inline-size: 0; }
+.spot .picture { position: relative; grid-column: 1 / -1; block-size: 100%; min-block-size: 0; aspect-ratio: auto; }
+.spot video { position: absolute; inset: 0; object-fit: contain; }
+.spot .name { grid-column: 1 / -1; }
+.strip { justify-content: safe center; overflow: auto; padding: 2px; } /* room for the outline of who is talking */
+.strip .tile { display: flex; flex: 0 0 7rem; flex-direction: column; min-inline-size: 0; }
+.strip .picture { aspect-ratio: 16 / 9; }
+.strip .initial { inline-size: 2.5rem; block-size: 2.5rem; }
+.strip .name { margin-block-start: auto; padding-inline: 0.25rem; }
 
 nav {
-  position: sticky;
-  inset-block-end: 0;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-1);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.75rem; /* room for the rings */
   padding-block: var(--space-1) max(var(--space-2), env(safe-area-inset-bottom));
-  background: Canvas;
 }
-.call > nav { margin-block-start: auto; }
-nav button { flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
+.call { max-inline-size: 64rem; }
+/* Full width, so nothing shows beside it, with the buttons kept together. */
+.dock { position: sticky; inset-block-end: 0; margin-block-start: auto; padding-inline: max(0px, 50% - 18rem); background: Canvas; }
+.snackbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--fill-pressed);
+}
+.snackbar p { display: flex; flex: 1; flex-direction: column; margin: 0; }
+.snackbar button { flex: none; background: Canvas; font-weight: 600; }
+nav button { position: relative; flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
 nav .icon { inline-size: 2rem; block-size: 2rem; }
-nav .primary { grid-column: 1 / -1; }
-/* A phone on its side: one row, so the tiles keep the height. */
+nav .primary { grid-column: span 2; }
+/* Four do not fit across a narrow screen. */
+@media (max-width: 34rem) {
+  nav:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
+}
+/* A call control that is on is filled and ringed: it has to be told apart at a glance, also without colour. */
+nav button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: Canvas;
+  box-shadow: 0 0 0 2px Canvas, 0 0 0 4px var(--accent);
+}
+/* Unlike the ring of a control that is on: thicker, further out and in the text colour. */
+nav button:focus-visible { outline: 3px solid CanvasText; outline-offset: 6px; }
+@media (hover: hover) {
+  nav button[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+    border-color: CanvasText;
+    background: color-mix(in srgb, var(--accent) 85%, CanvasText);
+  }
+}
+nav button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  background: color-mix(in srgb, var(--accent) 65%, CanvasText);
+}
+/* A shared screen: uncropped, with its two buttons beside its name. */
+.spot .tile.share { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto auto; }
+.spot .share .picture { grid-column: 1 / -1; }
+.spot .share .name { grid-column: auto; }
+.spot .share button { margin: var(--space-1) var(--space-1) var(--space-1) 0; }
+.share video:fullscreen { object-fit: contain; }
+/* A phone on its side: the tiles need the height. */
 @media (orientation: landscape) and (max-height: 30rem) {
-  nav { grid-template-columns: repeat(4, 1fr); padding-block-end: max(var(--space-1), env(safe-area-inset-bottom)); }
-  nav .primary { grid-column: span 2; }
+  .bar { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: var(--space-2); }
+  .bar > * + * { margin-block-start: 0; }
+  .bar > header { flex: 1; }
+  .stage { flex-direction: row; min-block-size: 10rem; }
+  .strip { flex: 0 1 auto; max-inline-size: 45%; flex-wrap: wrap; align-content: flex-start; }
 }

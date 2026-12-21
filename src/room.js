@@ -34,6 +34,7 @@ class Room {
 	peers = new Set();
 	router = null;
 	audioLevels = null;
+	sharer = null; // whose screen is shown: one at a time
 
 	constructor(name, worker) {
 		this.name = name;
@@ -53,7 +54,30 @@ class Room {
 		}
 	}
 
-	async addProducer(peer, { kind, rtpParameters, source, paused }) {
+	// Takes the screen before the first await, so two people cannot both get it.
+	async addProducer(peer, options) {
+		if (options.source !== 'screen') return this.#produce(peer, options);
+		if (this.sharer) throw new RequestError('screen_taken', 'Someone else is sharing their screen');
+		this.sharer = peer;
+		try {
+			return await this.#produce(peer, options);
+		} catch (error) {
+			if (this.sharer === peer) this.sharer = null;
+			throw error;
+		}
+	}
+
+	// Answers whether there was one.
+	closeProducer(peer, source) {
+		const producer = peer.producers.get(source);
+		if (!producer) return false;
+		producer.close();
+		peer.producers.delete(source);
+		if (source === 'screen') this.sharer = null;
+		return true;
+	}
+
+	async #produce(peer, { kind, rtpParameters, source, paused }) {
 		const transport = peer.transports.get('send');
 		const producer = await transport.produce({ kind, rtpParameters, paused, appData: { peerId: peer.id, source } });
 		if (kind === 'audio') await this.audioLevels.addProducer({ producerId: producer.id }).catch(() => {});
@@ -132,6 +156,7 @@ export function createRooms({ worker, maxPeers }) {
 			if (!room) return;
 			peer.room = null;
 			room.peers.delete(peer);
+			if (room.sharer === peer) room.sharer = null;
 			for (const transport of peer.transports.values()) transport.close();
 			peer.transports.clear();
 			peer.producers.clear();

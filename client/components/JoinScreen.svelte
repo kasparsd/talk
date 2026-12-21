@@ -1,6 +1,6 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
-  import LanguageSwitcher from './LanguageSwitcher.svelte';
+  import Settings from './Settings.svelte';
   import { untrack } from 'svelte';
   import { cleanName, cleanRoom, load, passwordKey } from '../lib/settings.js';
 
@@ -68,7 +68,7 @@
 {/snippet}
 
 <main>
-  <LanguageSwitcher />
+  <Settings />
   <h1>{full ? 'Talk' : t('joinTitle', cleanRoom(fields.room))}</h1>
   <form {onsubmit} novalidate>
     <label for="name">{t('name')}</label>

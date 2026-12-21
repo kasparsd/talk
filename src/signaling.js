@@ -64,6 +64,13 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 	const joinLockout = createLockout();
 	const adminLockout = createLockout();
 
+	// Someone else who is in the caller's room.
+	function otherPerson(peer, peerId) {
+		const other = [...peer.room.peers].find((p) => p.joined && p.id === peerId);
+		if (!other || other === peer) throw invalid('Unknown person');
+		return other;
+	}
+
 	function ownTransport(peer, transportId) {
 		for (const transport of peer.transports.values()) {
 			if (transport.id === transportId) return transport;
@@ -115,6 +122,23 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			reply({ name: peer.name });
 		},
 
+		// Anyone may silence anyone in their room; only the person themselves can unmute.
+		async mutePeer(peer, { peerId }, reply) {
+			const target = otherPerson(peer, peerId);
+			const mic = target.producers.get('mic');
+			if (mic && !mic.paused) {
+				await mic.pause();
+				target.notify('mutedBy', { peerId: peer.id, name: peer.name });
+			}
+			reply();
+		},
+
+		async stopShare(peer, { peerId }, reply) {
+			const target = otherPerson(peer, peerId);
+			if (peer.room.closeProducer(target, 'screen')) target.notify('shareStopped', { peerId: peer.id, name: peer.name });
+			reply();
+		},
+
 		async subscribe(peer, { subscription }, reply) {
 			peer.pushEndpoint = push.subscribe(peer.room.name, peer.passwordId, subscription);
 			reply();
@@ -159,7 +183,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		},
 
 		async produce(peer, { kind, rtpParameters, source, paused }, reply) {
-			const expectedKind = source === 'mic' ? 'audio' : source === 'cam' ? 'video' : null;
+			const expectedKind = source === 'mic' ? 'audio' : source === 'cam' || source === 'screen' ? 'video' : null;
 			if (!expectedKind || kind !== expectedKind) throw invalid();
 			if (!isObject(rtpParameters) || typeof paused !== 'boolean') throw invalid();
 			if (!peer.transports.has('send')) throw invalid('Create the send transport first');
@@ -179,9 +203,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		},
 
 		async closeProducer(peer, { producerId }, reply) {
-			const [source, producer] = ownProducer(peer, producerId);
-			producer.close();
-			peer.producers.delete(source);
+			peer.room.closeProducer(peer, ownProducer(peer, producerId)[0]);
 			reply();
 		},
 

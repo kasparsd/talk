@@ -1,5 +1,6 @@
 // "Notify me": Web Push when someone enters a room, chosen per room on this device. The browser
 // has one push subscription for the whole site, so turning a room off never cancels it.
+import { isIOS } from './platform.js';
 import { load, save } from './settings.js';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -7,7 +8,7 @@ const supported = () => 'serviceWorker' in navigator && 'PushManager' in window 
 /** iOS offers push only to apps opened from the Home Screen. */
 const needsInstall = () =>
   isSecureContext &&
-  (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+  isIOS() &&
   !matchMedia('(display-mode: standalone)').matches;
 
 /** This browser's push subscription, if it has one. */

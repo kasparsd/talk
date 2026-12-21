@@ -76,6 +76,14 @@ Only the admin, who knows `ADMIN_PASSWORD`, can list, create and delete rooms. E
 
 Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on every change. Join passwords are stored **readable** on purpose: they are invite codes the admin needs to copy again, and they only open a call. The admin password is never stored. A damaged file stops the server at startup instead of being overwritten.
 
+## Screen sharing, views and background
+
+A screen share is a third producer (`screen`) beside `mic` and `cam`, at most one per room, 1280×720, 30 fps, 2 Mbit/s, without system sound. The button exists only where the browser can capture. A full room adds about 14 Mbit/s of server egress. Sharing a whole screen can show private things to the room, so the button says it is on for as long as it runs.
+
+iPadOS and iOS may suspend a page in the background, which no page can prevent. The client sets the audio session type, and on return reconnects at once, resumes playback and reacquires ended devices without unmuting anyone. The echo monitor is off on iOS. None of this has been tried on a real device.
+
+`?mock=N` on `/` renders the call screen with made-up people from `client/lib/mock-call.svelte.js`, with no server or devices.
+
 ## Notifications and previews
 
 `client/public/sw.js` only shows push messages and opens the room when one is tapped; there is no offline cache. Notifications are opt-in per room and device, and go out when someone enters: not on automatic reconnects, not twice for a name within 5 minutes, and never to a device that is in the room. A subscription belongs to the join password that made it and is removed with it or with the room, and when the push service reports it gone. At most 50 per room. The server only sends to known push services. `push.json` (mode `0600`) holds the VAPID keys and subscriptions. iOS offers this only to apps added to the Home Screen (tested on neither iOS nor Safari yet).

@@ -5,6 +5,7 @@ Tiny self-hosted voice and video rooms, so cousins can chat while playing Minecr
 - Voice on, camera off by default
 - An admin creates rooms; each has its own join passwords, shared as invite links
 - Up to 8 people per room
+- Screen sharing from computers; join notifications; English and Latvian
 
 ## Try it locally
 

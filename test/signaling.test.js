@@ -10,7 +10,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 describe('signaling', () => {
 	let server;
 	before(async () => {
-		const DATA_DIR = seed('names', 'other', 'hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok');
+		const DATA_DIR = seed('names', 'other', 'hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok', 'mute', 'elsewhere', 'screens', 'screens2');
 		server = await startServer({ DATA_DIR, MAX_PEERS: '3', TRUST_PROXY: '1' });
 	});
 	after(() => server.stop());
@@ -44,6 +44,81 @@ describe('signaling', () => {
 		assert.equal(cat.peers[0].name, 'Anna');
 		for (const client of [ann, eve]) assert.ok(client.notifications.every((n) => n.method !== 'peerRenamed'));
 		await Promise.all([stranger, ann, bob, eve, cat].map((client) => client.close()));
+	});
+
+	test('anyone can mute another person in the room, but not unmute them', async () => {
+		const stranger = await connect(server);
+		assert.equal(await stranger.code('mutePeer', { peerId: 'x' }), 'not_joined');
+		const ann = await join(server, 'mute', 'Ann');
+		const bob = await join(server, 'mute', 'Bob');
+		const cat = await join(server, 'mute', 'Cat');
+		const eve = await join(server, 'elsewhere', 'Eve');
+		for (const peerId of [undefined, 7, 'nobody', bob.peerId, eve.peerId]) {
+			assert.equal(await bob.code('mutePeer', { peerId }), 'bad_request', String(peerId));
+		}
+		// Without a mic there is nothing to mute.
+		assert.deepEqual(await bob.ok('mutePeer', { peerId: ann.peerId }), {});
+
+		await ann.ok('createTransport', { direction: 'send' });
+		await cat.ok('createTransport', { direction: 'recv' });
+		await cat.ok('ready', { rtpCapabilities: capabilities });
+		const { producerId } = await ann.ok('produce', { kind: 'audio', source: 'mic', paused: false, rtpParameters: opusParameters() });
+		const { consumerId } = await cat.next('newConsumer');
+
+		await bob.ok('mutePeer', { peerId: ann.peerId });
+		assert.deepEqual(await ann.next('mutedBy'), { peerId: bob.peerId, name: 'Bob' });
+		assert.deepEqual(await cat.next('consumerPaused'), { consumerId });
+		// Already muted: success, and nobody is told again.
+		await cat.ok('mutePeer', { peerId: ann.peerId });
+		assert.equal(await bob.code('resumeProducer', { producerId }), 'bad_request');
+		await ann.ok('resumeProducer', { producerId });
+		assert.deepEqual(await cat.next('consumerResumed'), { consumerId });
+		assert.ok(ann.notifications.every((n) => n.method !== 'mutedBy'));
+		await Promise.all([stranger, ann, bob, cat, eve].map((client) => client.close()));
+	});
+
+	test('one screen share per room, which others can stop', async () => {
+		const ann = await join(server, 'screens', 'Ann');
+		const bob = await join(server, 'screens', 'Bob');
+		const eve = await join(server, 'screens2', 'Eve');
+		for (const client of [ann, bob, eve]) await client.ok('createTransport', { direction: 'send' });
+		await bob.ok('createTransport', { direction: 'recv' });
+		const vp8 = { kind: 'video', mimeType: 'video/VP8', preferredPayloadType: 101, clockRate: 90000 };
+		await bob.ok('ready', { rtpCapabilities: { ...capabilities, codecs: [...capabilities.codecs, vp8] } });
+		const video = { codecs: [{ mimeType: 'video/VP8', payloadType: 101, clockRate: 90000 }], encodings: [{ ssrc: 33333333 }] };
+		const share = (ssrc) => ({ kind: 'video', source: 'screen', paused: false, rtpParameters: { ...video, encodings: [{ ssrc }] } });
+
+		assert.equal(await ann.code('produce', { ...share(1), kind: 'audio', rtpParameters: opusParameters() }), 'bad_request');
+		// A failed attempt does not keep the screen.
+		assert.equal(await ann.code('produce', { ...share(1), rtpParameters: {} }), 'bad_request');
+		// Two at once: one gets it.
+		const codes = await Promise.all([ann.code('produce', share(2)), bob.code('produce', share(3))]);
+		assert.deepEqual([...codes].sort(), ['screen_taken', undefined]);
+		const [sharer, other] = codes[0] ? [bob, ann] : [ann, bob];
+		assert.equal(await eve.code('produce', share(4)), undefined, 'another room has its own');
+		assert.equal(await eve.code('stopShare', { peerId: sharer.peerId }), 'bad_request');
+		assert.equal(await sharer.code('stopShare', { peerId: sharer.peerId }), 'bad_request');
+
+		await other.ok('stopShare', { peerId: sharer.peerId });
+		assert.deepEqual(await sharer.next('shareStopped'), { peerId: other.peerId, name: other === ann ? 'Ann' : 'Bob' });
+		// Nothing left to stop: success, and nobody is told.
+		await other.ok('stopShare', { peerId: sharer.peerId });
+
+		// Free again, and freed by closing the producer and by leaving.
+		await wait(100);
+		bob.notifications.length = 0;
+		const { producerId } = await ann.ok('produce', share(5));
+		const consumer = await bob.next('newConsumer');
+		assert.equal(consumer.source, 'screen');
+		assert.equal(consumer.producerId, producerId);
+		assert.equal(await bob.code('produce', share(6)), 'screen_taken');
+		await ann.ok('closeProducer', { producerId });
+		assert.deepEqual(await bob.next('consumerClosed'), { consumerId: consumer.consumerId });
+		await ann.ok('produce', share(7));
+		await ann.close();
+		await bob.next('peerLeft');
+		await bob.ok('produce', share(8));
+		await Promise.all([bob, eve].map((client) => client.close()));
 	});
 
 	test('wrong password or unknown room closes, and five lock the address out', async () => {

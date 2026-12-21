@@ -13,7 +13,7 @@ notification  server → client   { "method": "peerJoined", "data": {…} }
 
 `data` is always an object (`{}` when empty).
 
-Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_request`, `not_joined`, `internal`. After `bad_password`, `locked_out` or `room_full` the server closes the socket.
+Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`, `limit`, `bad_request`, `not_joined`, `internal`. After `bad_password`, `locked_out` or `room_full` the server closes the socket.
 
 ## Join sequence
 
@@ -32,7 +32,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_
 | `createTransport` | `{ direction: "send" \| "recv" }` | `{ id, iceParameters, iceCandidates, dtlsParameters }` |
 | `connectTransport` | `{ transportId, dtlsParameters }` | `{}` |
 | `ready` | `{ rtpCapabilities }` | `{}` |
-| `produce` | `{ kind, rtpParameters, source: "mic" \| "cam", paused }` | `{ producerId }` |
+| `produce` | `{ kind, rtpParameters, source: "mic" \| "cam" \| "screen", paused }` | `{ producerId }` |
 | `pauseProducer` | `{ producerId }` | `{}` |
 | `resumeProducer` | `{ producerId }` | `{}` |
 | `closeProducer` | `{ producerId }` | `{}` |
@@ -43,7 +43,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_
 - `room`: trimmed, lowercased, `^[a-z0-9-]{1,32}$`. `name`: trimmed, 1–20 characters, no control characters.
 - An unknown room and a wrong password both answer `bad_password`, so room names are not revealed.
 - `password` is trimmed and lowercased before comparison.
-- `source` `mic` requires kind `audio`, `cam` requires kind `video`.
+- `source` `mic` requires kind `audio`; `cam` and `screen` require kind `video`.
 - `paused: true` on `produce` starts the producer paused (mic muted while reconnecting).
 
 ## Notifications
@@ -61,6 +61,22 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_
 Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer`. `paused` in `newConsumer` says whether the **sender** is muted.
 
 `newConsumer` for existing producers follows the `ready` response. A client handles notifications in the order received, so `consumerClosed` can never overtake its `newConsumer`.
+
+## Liveness
+
+An unknown method answers with an error. The client relies on this: it sends `ping` after returning to the foreground, and any reply means the socket is alive.
+
+## Muting someone else
+
+`mutePeer` `{ peerId }` → `{}`. Needs a joined socket and a target in the same room other than the caller. The server pauses the target's mic producer (others get the usual `consumerPaused`) and sends the target the notification `mutedBy` `{ peerId, name }` of the caller; the target's client turns its mic off and says who did it. No mic, or already paused: success, and no `mutedBy`. There is no way to unmute another person.
+
+## Screen sharing
+
+A shared screen is a producer with source `screen`, forwarded like the camera; no system sound is sent. A room has at most one: `produce` answers `screen_taken` while someone else in the room has one. `closeProducer`, leaving and disconnecting free it. Who is sharing follows from `newConsumer` with source `screen`, and `consumerClosed` ends it.
+
+`stopShare` `{ peerId }` → `{}`. Needs a joined socket and a target in the same room other than the caller. The server closes the target's screen producer (the others get `consumerClosed`) and sends the target the notification `shareStopped` `{ peerId, name }` of the caller; the target's client ends its capture and says who did it. Not sharing: success, and no `shareStopped`. Nobody can start a share for someone else.
+
+A client whose capture is still running produces it again after a reconnect. Its own dead connection may hold the share until the server notices, so it retries `screen_taken` for up to a minute, then gives up.
 
 ## Renaming
 

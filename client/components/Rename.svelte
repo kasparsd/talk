@@ -1,23 +1,31 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
+  import { hasLightDismiss, invoke } from '../lib/platform.js';
   import { cleanName } from '../lib/settings.js';
 
-  // The popover opened by your own name on your tile.
+  // The dialog opened by pressing your own tile.
   let { call } = $props();
 
-  let popover;
+  let dialog;
   let input;
   let name = $state('');
   let problem = $state(''); // '' or the key of a message
   let busy = $state(false);
 
-  function ontoggle(event) {
-    if (event.newState !== 'open') return;
+  function reset() {
     name = call.name;
     problem = '';
-    // The field must have its value before it is selected.
-    queueMicrotask(() => input.select());
   }
+  $effect(reset); // and again after closing, so it opens with the current name
+
+  // Where closedby is missing: only a press on the backdrop has the dialog itself as its target.
+  let pressedOutside = false;
+  const dismiss = hasLightDismiss()
+    ? {}
+    : {
+        onpointerdown: (event) => (pressedOutside = event.target === dialog),
+        onclick: (event) => pressedOutside && event.target === dialog && dialog.close(),
+      };
 
   async function onsubmit(event) {
     event.preventDefault();
@@ -28,7 +36,7 @@
     busy = true;
     try {
       if (next !== call.name) await call.rename(next);
-      popover.hidePopover();
+      dialog.close();
     } catch {
       problem = 'notSaved';
       input.focus();
@@ -38,13 +46,16 @@
   }
 </script>
 
-<div id="rename" class="menu top" popover aria-label={t('changeName')} bind:this={popover} {ontoggle}>
+<dialog id="rename" closedby="any" aria-labelledby="rename-title" bind:this={dialog} onclose={reset} {...dismiss}>
   <form {onsubmit} novalidate>
-    <label for="new-name">{t('name')}</label>
+    <label id="rename-title" for="new-name">{t('changeName')}</label>
+    <!-- svelte-ignore a11y_autofocus (a dialog puts the focus on it) -->
     <input
       id="new-name"
       bind:value={name}
       bind:this={input}
+      onfocus={() => input.select()}
+      autofocus
       maxlength="20"
       autocomplete="nickname"
       placeholder={t('yourName')}
@@ -55,5 +66,6 @@
       {#if problem}<strong>{t(problem)[0]}</strong>{t(problem)[1]}{/if}
     </div>
     <button type="submit" aria-busy={busy || undefined}>{t(busy ? 'saving' : 'save')}</button>
+    <button type="button" {...invoke('close', 'rename')}>{t('cancel')}</button>
   </form>
-</div>
+</dialog>

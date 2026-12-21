@@ -1,13 +1,26 @@
+import { isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
 
 const BACKOFF = [1000, 2000, 4000, 8000];
 const REQUEST_TIMEOUT = 10_000;
 const ICE_TIMEOUT = 10_000;
+const PROBE_TIMEOUT = 3000; // back from another app: how long the socket has to answer
+const SETTLE = 1000; // and how long the browser has to give the mic and camera back by itself
 const ECHO_PAUSE = 120_000; // after unmuting, how long not to mute for echo again
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 24 }, facingMode: 'user' };
+// Enough to follow a game, without tiring the computer that is also running it. No system sound:
+// it would play the others back to themselves.
+const SCREEN = { video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 30 } }, audio: false };
+// After a reconnect the server may still hold the share for our dead connection.
+const SCREEN_RETRY = 5000;
+const SCREEN_RETRIES = 12;
+
+/** Phones and tablets have no screen capture, though some offer the function. */
+const canShareScreen = () =>
+  !!navigator.mediaDevices?.getDisplayMedia && !isIOS() && !/Android|Mobile/.test(navigator.userAgent);
 
 class ServerError extends Error {
   constructor(error) {
@@ -35,6 +48,16 @@ function mediaProblem(error, device) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') return `${device}Denied`;
   if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') return `${device}Missing`;
   return `${device}InUse`;
+}
+
+const dead = (track) => track?.readyState === 'ended' || !!track?.muted;
+
+/**
+ * iOS decides by this what carries on behind another app: 'playback' while only listening,
+ * 'play-and-record' with a mic. A mic cannot be opened under 'playback'.
+ */
+function audioSession(type) {
+  if (navigator.audioSession) navigator.audioSession.type = type;
 }
 
 async function getTrack(constraints) {
@@ -65,12 +88,22 @@ export class Call {
   micBusy = $state(false);
   /** The mic was muted here because it was repeating the others. */
   echoMuted = $state(false);
+  /** Who muted this mic, until it is pressed again. */
+  mutedBy = $state('');
   micProblem = $state('');
   camOn = $state(false);
   camBusy = $state(false);
   camTrack = $state.raw(null);
   camProblem = $state('');
   needsTap = $state(false);
+  screenTrack = $state.raw(null);
+  screenBusy = $state(false);
+  /** '' or the key of a message */
+  screenProblem = $state('');
+  /** Who ended this screen share, until Share screen is pressed again. */
+  shareStoppedBy = $state('');
+  /** This browser can offer its screen. */
+  canShare = canShareScreen();
 
   #password = '';
   #micTrack = null;
@@ -82,12 +115,17 @@ export class Call {
   #entered = false; // the server has accepted a join: later ones are reconnects
   #pushKey = '';
   #wakeLock = null;
+  #reviveTimer;
   #echoAfter = 0;
+  #screenShown = false; // the server has taken this capture before
+  #screenTries = 0;
+  #screenTimer;
 
   constructor() {
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.#keepAwake();
-    });
+    const back = () => this.#comeBack();
+    document.addEventListener('visibilitychange', back);
+    addEventListener('pageshow', back);
+    addEventListener('online', back);
   }
 
   get micTrack() {
@@ -121,10 +159,12 @@ export class Call {
     this.joined = false;
     this.micProblem = this.camProblem = '';
     this.echoMuted = false;
+    this.mutedBy = this.screenProblem = this.shareStoppedBy = '';
     this.#echoAfter = 0;
     this.#joinedOnce = this.#entered = false;
     this.#attempt = 0;
     this.#epoch++;
+    audioSession('playback');
     this.#connect();
     this.#keepAwake();
   }
@@ -144,14 +184,99 @@ export class Call {
   leave() {
     this.#epoch++;
     clearTimeout(this.#retryTimer);
+    clearTimeout(this.#reviveTimer);
     this.#dropSession();
+    audioSession('auto');
     this.#micTrack?.stop();
     this.camTrack?.stop();
-    this.#micTrack = this.camTrack = null;
+    this.screenTrack?.stop();
+    clearTimeout(this.#screenTimer);
+    this.#micTrack = this.camTrack = this.screenTrack = null;
+    this.screenBusy = false;
     this.joined = this.hasMic = this.camOn = this.micBusy = this.camBusy = false;
     this.status = 'idle';
     this.#wakeLock?.release().catch(() => {});
     this.#wakeLock = null;
+  }
+
+  /** Mutes someone else. Only they can unmute. */
+  async mutePeer(peerId) {
+    try {
+      await this.request('mutePeer', { peerId });
+    } catch (error) {
+      console.warn(error); // they left, or the connection did: the tiles show it
+    }
+  }
+
+  async toggleScreen() {
+    if (this.screenBusy) return;
+    this.screenProblem = this.shareStoppedBy = '';
+    if (this.screenTrack) return this.#endScreen();
+    const epoch = this.#epoch;
+    this.screenBusy = true;
+    try {
+      const [track] = (await navigator.mediaDevices.getDisplayMedia(SCREEN)).getVideoTracks();
+      if (epoch !== this.#epoch) return track.stop();
+      track.contentHint = 'motion';
+      // The browser's own "Stop sharing" bar.
+      track.onended = () => {
+        if (this.screenTrack === track) this.#endScreen();
+      };
+      this.screenTrack = track;
+      this.#screenShown = false;
+      this.#screenTries = 0;
+      this.#syncScreen();
+    } catch (error) {
+      // Closing the browser's picker is not a problem; the computer refusing is.
+      const cancelled = error.name === 'NotAllowedError' && !/system/i.test(error.message);
+      if (epoch === this.#epoch && !cancelled) this.screenProblem = 'screenFailed';
+    } finally {
+      if (epoch === this.#epoch) this.screenBusy = false;
+    }
+  }
+
+  /** Ends someone else's screen share. */
+  async stopShare(peerId) {
+    try {
+      await this.request('stopShare', { peerId });
+    } catch (error) {
+      console.warn(error); // they left, or the connection did: the tiles show it
+    }
+  }
+
+  #endScreen() {
+    clearTimeout(this.#screenTimer);
+    this.screenTrack?.stop();
+    this.screenTrack = null;
+    this.#syncScreen();
+  }
+
+  #syncScreen() {
+    this.#enqueue('screenQueue', async (s) => {
+      const track = this.screenTrack;
+      if (s.screen && s.screen.track !== track) await this.#closeProducer(s, 'screen');
+      if (!track || s.screen || s !== this.#session) return;
+      try {
+        s.screen = await s.send.produce({
+          track,
+          stopTracks: false,
+          encodings: [{ maxBitrate: 2_000_000, maxFramerate: 30 }],
+          appData: { source: 'screen' },
+        });
+        this.#screenShown = true;
+        this.#screenTries = 0;
+      } catch (error) {
+        if (s !== this.#session || track !== this.screenTrack) return;
+        const taken = error.code === 'screen_taken';
+        if (taken && this.#screenShown && this.#screenTries++ < SCREEN_RETRIES) {
+          clearTimeout(this.#screenTimer);
+          this.#screenTimer = setTimeout(() => this.#syncScreen(), SCREEN_RETRY);
+          return;
+        }
+        this.screenProblem = taken ? 'screenTaken' : 'screenFailed';
+        this.#endScreen();
+      }
+    });
   }
 
   muteForEcho() {
@@ -162,6 +287,7 @@ export class Call {
 
   async toggleMic() {
     if (this.micBusy) return;
+    this.mutedBy = '';
     if (this.echoMuted) {
       this.echoMuted = false;
       this.#echoAfter = Date.now() + ECHO_PAUSE;
@@ -179,31 +305,34 @@ export class Call {
   async toggleCam() {
     if (this.camBusy) return;
     this.camProblem = '';
-    if (this.camOn) {
-      this.camOn = false;
-      this.camTrack?.stop();
+    if (!this.camOn) return this.#openCam();
+    this.camOn = false;
+    this.camTrack?.stop();
+    this.camTrack = null;
+    this.#syncCam();
+  }
+
+  /** Turns the camera on, or replaces one that stopped. */
+  async #openCam() {
+    const epoch = this.#epoch;
+    this.camBusy = true;
+    this.camTrack?.stop(); // iOS allows one capture at a time
+    try {
+      const track = await getTrack({ video: VIDEO });
+      if (epoch !== this.#epoch) return track.stop();
+      track.onended = () => {
+        // Behind another app it waits for the return.
+        if (this.camTrack === track && document.visibilityState === 'visible') this.#openCam();
+      };
+      this.camTrack = track;
+      this.camOn = true;
+    } catch (error) {
+      if (epoch !== this.#epoch) return;
       this.camTrack = null;
-    } else {
-      const epoch = this.#epoch;
-      this.camBusy = true;
-      try {
-        const track = await getTrack({ video: VIDEO });
-        if (epoch !== this.#epoch) return track.stop();
-        track.onended = () => {
-          if (this.camTrack !== track) return;
-          this.camTrack = null;
-          this.camOn = false;
-          this.camProblem = 'camStopped';
-          this.#syncCam();
-        };
-        this.camTrack = track;
-        this.camOn = true;
-      } catch (error) {
-        if (epoch !== this.#epoch) return;
-        this.camProblem = mediaProblem(error, 'cam');
-      } finally {
-        if (epoch === this.#epoch) this.camBusy = false;
-      }
+      this.camOn = false;
+      this.camProblem = mediaProblem(error, 'cam');
+    } finally {
+      if (epoch === this.#epoch) this.camBusy = false;
     }
     this.#syncCam();
   }
@@ -211,27 +340,71 @@ export class Call {
   async #openMic() {
     const epoch = this.#epoch;
     this.micBusy = true;
+    audioSession('auto');
     try {
       const track = await getTrack({ audio: AUDIO });
       if (epoch !== this.#epoch) return track.stop();
+      // A replacement is as muted as the one before.
       track.enabled = this.micOn;
-      track.onended = async () => {
+      track.onended = () => {
         // Headset unplugged and the like: try whatever microphone is left.
-        if (this.#micTrack !== track) return;
-        this.#micTrack = null;
-        this.hasMic = false;
-        await this.#openMic();
-        this.#syncMic();
+        if (this.#micTrack === track && document.visibilityState === 'visible') this.#reviveMic();
       };
       this.#micTrack = track;
       this.hasMic = true;
       this.micProblem = '';
+      // Only now: set before the permission, it can send the sound to an iPhone's earpiece.
+      audioSession('play-and-record');
     } catch (error) {
       if (epoch !== this.#epoch) return;
       this.micProblem = mediaProblem(error, 'mic');
+      audioSession('playback');
     } finally {
       if (epoch === this.#epoch) this.micBusy = false;
     }
+  }
+
+  async #reviveMic() {
+    if (this.micBusy) return;
+    this.#micTrack?.stop();
+    this.#micTrack = null;
+    this.hasMic = false;
+    await this.#openMic();
+    this.#syncMic();
+  }
+
+  // Back from another app, or back online. iOS may have suspended the page, closed the socket
+  // without saying, and taken the mic or camera away. Nothing here changes what is muted.
+  #comeBack() {
+    if (this.status === 'idle' || document.visibilityState !== 'visible') return;
+    this.#keepAwake();
+    this.#attempt = 0;
+    const s = this.#session;
+    if (!s) {
+      // Waiting to reconnect: no more waiting.
+      clearTimeout(this.#retryTimer);
+      this.#connect();
+    } else if (s.ws.readyState > WebSocket.OPEN) {
+      this.#retry(s, 0);
+    } else if (s.ready) {
+      this.#probe(s);
+      for (const transport of [s.send, s.recv]) {
+        if (transport.connectionState !== 'failed' && transport.connectionState !== 'disconnected') continue;
+        clearTimeout(s.iceTimers.get(transport));
+        s.iceTimers.delete(transport);
+        this.#restartIce(s, transport);
+      }
+    }
+    clearTimeout(this.#reviveTimer);
+    this.#reviveTimer = setTimeout(() => {
+      if (this.joined && dead(this.#micTrack)) this.#reviveMic();
+      if (this.camOn && !this.camBusy && dead(this.camTrack)) this.#openCam();
+    }, SETTLE);
+  }
+
+  /** Any answer shows the socket is alive, also the refusal of a method the server does not have. */
+  #probe(s) {
+    this.#request(s, 'ping', {}, PROBE_TIMEOUT, 0).catch(() => {});
   }
 
   // Producer changes are queued per source and reconcile the session with the
@@ -309,11 +482,13 @@ export class Call {
       notifications: Promise.resolve(),
       micQueue: Promise.resolve(),
       camQueue: Promise.resolve(),
+      screenQueue: Promise.resolve(),
       ready: false,
       send: null,
       recv: null,
       mic: null,
       cam: null,
+      screen: null,
     };
     this.#session = s;
     s.openTimer = setTimeout(() => this.#retry(s), REQUEST_TIMEOUT);
@@ -360,6 +535,7 @@ export class Call {
     this.status = 'connected';
     this.#syncMic();
     this.#syncCam();
+    this.#syncScreen();
   }
 
   #wire(s, transport) {
@@ -400,7 +576,7 @@ export class Call {
     }
   }
 
-  #request(s, method, data = {}) {
+  #request(s, method, data = {}, timeout = REQUEST_TIMEOUT, retryIn) {
     return new Promise((resolve, reject) => {
       if (!s || s !== this.#session || s.ws.readyState !== WebSocket.OPEN) {
         reject(new Error('Not connected'));
@@ -410,8 +586,8 @@ export class Call {
       const timer = setTimeout(() => {
         s.pending.delete(id);
         reject(new Error(`${method} timed out`));
-        this.#retry(s); // a socket that does not answer is dead
-      }, REQUEST_TIMEOUT);
+        this.#retry(s, retryIn); // a socket that does not answer is dead
+      }, timeout);
       s.pending.set(id, { resolve, reject, timer });
       s.ws.send(JSON.stringify({ id, method, data }));
     });
@@ -468,6 +644,8 @@ export class Call {
         if (peer && source === 'mic') {
           peer.audio = consumer.track;
           peer.muted = paused;
+        } else if (peer && source === 'screen') {
+          peer.screen = consumer.track;
         } else if (peer) {
           peer.video = consumer.track;
           peer.videoPaused = paused;
@@ -486,6 +664,19 @@ export class Call {
         if (peer) peer[entry.source === 'mic' ? 'muted' : 'videoPaused'] = method === 'consumerPaused';
         break;
       }
+      case 'shareStopped':
+        if (!this.screenTrack) break;
+        this.shareStoppedBy = data.name;
+        this.#endScreen();
+        break;
+      case 'mutedBy':
+        // The same as pressing Mic: a reconnect or a queued sync keeps it off.
+        if (!this.micOn) break;
+        this.micOn = false;
+        if (this.#micTrack) this.#micTrack.enabled = false;
+        this.mutedBy = data.name;
+        this.#syncMic();
+        break;
       case 'activeSpeaker':
         this.speakerId = data.peerId;
         break;
@@ -494,7 +685,7 @@ export class Call {
 
   #newPeer(id, name) {
     // muted until a microphone shows up: someone without one is only listening
-    return { id, name, muted: true, audio: null, video: null, videoPaused: false };
+    return { id, name, muted: true, audio: null, video: null, videoPaused: false, screen: null };
   }
 
   #removeConsumer(s, consumerId) {
@@ -509,6 +700,8 @@ export class Call {
       peer.muted = true;
     } else if (entry.source === 'cam' && peer.video === entry.consumer.track) {
       peer.video = null;
+    } else if (entry.source === 'screen' && peer.screen === entry.consumer.track) {
+      peer.screen = null;
     }
   }
 
@@ -527,11 +720,11 @@ export class Call {
     this.errorCode = error.code;
   }
 
-  #retry(s) {
+  #retry(s, delay) {
     if (s !== this.#session) return;
     this.#dropSession();
     this.status = this.#joinedOnce ? 'reconnecting' : 'connecting';
-    const delay = BACKOFF[Math.min(this.#attempt++, BACKOFF.length - 1)];
+    delay ??= BACKOFF[Math.min(this.#attempt++, BACKOFF.length - 1)];
     this.#retryTimer = setTimeout(() => this.#connect(), delay);
   }
 
