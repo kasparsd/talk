@@ -23,6 +23,14 @@
   let view = $state(load('view') === 'speaker' ? 'speaker' : 'grid');
   let spotId = $state(null);
 
+  // Advice that only needs reading once on a device.
+  let installSeen = $state(load('installSeen') === 'yes');
+
+  function dismissInstall() {
+    installSeen = true;
+    save('installSeen', 'yes');
+  }
+
   // The last one who talked for a while, never yourself while others are there.
   const spotlight = $derived(call.peers.find((peer) => peer.id === spotId) ?? call.peers[0]);
 
@@ -181,8 +189,11 @@
     </header>
   </div>
   <Rename {call} />
-  {#if notifier.state === 'install' && !call.mock}
-    <p class="notice">{t('addToHomeScreen')}</p>
+  {#if notifier.state === 'install' && !call.mock && !installSeen}
+    <div class="notice">
+      <p>{t('addToHomeScreen')}</p>
+      <button onclick={dismissInstall}>{t('understood')}</button>
+    </div>
   {/if}
   <div class={notifier.problem && 'problem'} role="alert">
     {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
