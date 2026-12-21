@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { isRoomName } from './store.js';
 
 const TYPES = {
@@ -50,8 +51,10 @@ function loadFiles(root) {
 		if (!entry.isFile()) continue;
 		const path = join(entry.parentPath, entry.name);
 		const url = `/${relative(root, path).split(sep).join('/')}`;
+		const body = readFileSync(path);
 		files.set(url, {
-			body: readFileSync(path),
+			body,
+			gzip: /\.(js|css)$/.test(path) && body.length >= 1024 ? gzipSync(body) : null,
 			type: TYPES[extname(path)] ?? 'application/octet-stream',
 			cache: url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
 		});
@@ -81,9 +84,17 @@ export function createRequestHandler(root, { trustProxy = false } = {}) {
 
 		const file = files.get(isAppPath(path) ? '/index.html' : path);
 		if (!file) return text(404, 'Not found');
+		const headers = { 'Cache-Control': file.cache };
+		if (file.gzip) {
+			headers.Vary = 'Accept-Encoding';
+			const encodings = req.headers['accept-encoding'] ?? '';
+			if (encodings.split(',').some((value) => value.trim().toLowerCase() === 'gzip')) {
+				return send(200, file.type, file.gzip, { ...headers, 'Content-Encoding': 'gzip' });
+			}
+		}
 		const body = file.type.startsWith('text/html')
 			? file.body.toString().replaceAll('%ORIGIN%', originOf(req, trustProxy))
 			: file.body;
-		send(200, file.type, body, { 'Cache-Control': file.cache });
+		send(200, file.type, body, headers);
 	};
 }

@@ -18,6 +18,7 @@ before(async () => {
 	writeFileSync(join(dir, 'dist/manifest.webmanifest'), '{}');
 	writeFileSync(join(dir, 'dist/icon.png'), '');
 	writeFileSync(join(dir, 'dist/assets/app.js'), 'export {}');
+	writeFileSync(join(dir, 'dist/assets/app.css'), 'body {}\n'.repeat(500));
 	server = http.createServer(createRequestHandler(join(dir, 'dist'))).listen(0, '127.0.0.1');
 	await once(server, 'listening');
 	({ port } = server.address());
@@ -61,6 +62,21 @@ test('serves the build with types, caching and security headers', async () => {
 	assert.equal(head.status, 200);
 	assert.equal(head.body, '');
 	assert.equal((await get('/', 'POST')).status, 405);
+});
+
+test('serves compressed assets to browsers and varies the cache by encoding', async () => {
+	const path = '/assets/app.css';
+	const plain = await get(path, 'GET', { 'accept-encoding': 'gzip;q=0' });
+	assert.equal(plain.headers.vary, 'Accept-Encoding');
+	assert.equal(plain.headers['content-encoding'], undefined);
+	const headers = { 'accept-encoding': 'br, gzip, deflate' };
+	const response = await fetch(`http://127.0.0.1:${port}${path}`, { headers });
+	assert.equal(response.headers.get('content-encoding'), 'gzip');
+	assert.ok(Number(response.headers.get('content-length')) < plain.body.length);
+	assert.equal(await response.text(), plain.body);
+	const head = await get(path, 'HEAD', headers);
+	assert.equal(head.headers['content-length'], response.headers.get('content-length'));
+	assert.equal(head.body, '');
 });
 
 test('serves the app for its own routes only', async () => {

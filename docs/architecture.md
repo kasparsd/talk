@@ -39,7 +39,7 @@ test/              node:test suites
 
 Runtime dependencies: `mediasoup`, `ws`, `web-push`, `mediasoup-client` (bundled into the browser code). Build dependencies: `svelte`, `vite`, `@sveltejs/vite-plugin-svelte`. No database: saved rooms live in one JSON file, calls only in memory.
 
-The UI is plain Svelte 5 (runes), not SvelteKit: there are three screens (join, call, admin), no router library and no server rendering, so the build output is a few static files that `src/http.js` serves. In development, `npm run dev` runs Vite with `/ws` proxied to the Node server on port 3000.
+The UI is plain Svelte 5 (runes), not SvelteKit: there are three screens (join, call, admin), no router library and no server rendering, so the build output is a few static files that `src/http.js` serves. At startup the server also prepares gzip copies of JavaScript and CSS files of at least 1 KiB for browsers that accept gzip. In development, `npm run dev` runs Vite with `/ws` proxied to the Node server on port 3000.
 
 ## Configuration
 
