@@ -1,0 +1,99 @@
+# Signaling protocol
+
+JSON text frames over WebSocket at `/ws` (same origin as the page). This is the contract between `src/signaling.js` and the client (`client/lib/call.svelte.js`, `client/lib/admin.svelte.js`). A socket is used either for a call (`join`) or for administration (`adminLogin`), never both.
+
+## Envelope
+
+```
+request       client → server   { "id": 1, "method": "join", "data": {…} }
+response      server → client   { "id": 1, "ok": true, "data": {…} }
+              server → client   { "id": 1, "ok": false, "error": { "code": "bad_password", "message": "…" } }
+notification  server → client   { "method": "peerJoined", "data": {…} }
+```
+
+`data` is always an object (`{}` when empty).
+
+Error codes: `bad_password`, `locked_out`, `room_full`, `exists`, `limit`, `bad_request`, `not_joined`, `internal`. After `bad_password`, `locked_out` or `room_full` the server closes the socket.
+
+## Join sequence
+
+1. `join`
+2. `createTransport` for `send` and for `recv`
+3. `ready` (only after the `recv` transport exists)
+4. `produce` the microphone, only once the person has pressed **Join call**. Until then the client only listens and no permission is asked. A reconnect repeats step 4 if they had already pressed it.
+
+`connectTransport` is sent whenever mediasoup-client raises `connect` on a transport.
+
+## Requests
+
+| method | request data | response data |
+|---|---|---|
+| `join` | `{ password, room, name }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }] }` |
+| `createTransport` | `{ direction: "send" \| "recv" }` | `{ id, iceParameters, iceCandidates, dtlsParameters }` |
+| `connectTransport` | `{ transportId, dtlsParameters }` | `{}` |
+| `ready` | `{ rtpCapabilities }` | `{}` |
+| `produce` | `{ kind, rtpParameters, source: "mic" \| "cam", paused }` | `{ producerId }` |
+| `pauseProducer` | `{ producerId }` | `{}` |
+| `resumeProducer` | `{ producerId }` | `{}` |
+| `closeProducer` | `{ producerId }` | `{}` |
+| `resumeConsumer` | `{ consumerId }` | `{}` |
+| `restartIce` | `{ transportId }` | `{ iceParameters }` |
+
+- `peers` in the `join` response lists the others, not yourself.
+- `room`: trimmed, lowercased, `^[a-z0-9-]{1,32}$`. `name`: trimmed, 1–20 characters, no control characters.
+- An unknown room and a wrong password both answer `bad_password`, so room names are not revealed.
+- `password` is trimmed and lowercased before comparison.
+- `source` `mic` requires kind `audio`, `cam` requires kind `video`.
+- `paused: true` on `produce` starts the producer paused (mic muted while reconnecting).
+
+## Notifications
+
+| method | data |
+|---|---|
+| `peerJoined` | `{ id, name }` |
+| `peerLeft` | `{ id }` |
+| `newConsumer` | `{ peerId, consumerId, producerId, kind, source, rtpParameters, paused }` |
+| `consumerClosed` | `{ consumerId }` |
+| `consumerPaused` | `{ consumerId }` |
+| `consumerResumed` | `{ consumerId }` |
+| `activeSpeaker` | `{ peerId }` (`null` when nobody is talking) |
+
+Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer`. `paused` in `newConsumer` says whether the **sender** is muted.
+
+`newConsumer` for existing producers follows the `ready` response. A client handles notifications in the order received, so `consumerClosed` can never overtake its `newConsumer`.
+
+## Administration
+
+| method | request data | response data |
+|---|---|---|
+| `adminLogin` | `{ password }` | `{ rooms }` |
+| `adminRooms` | `{}` | `{ rooms }` |
+| `createRoom` | `{ room }` | `{ rooms }` |
+| `deleteRoom` | `{ room }` | `{ rooms }` |
+| `addPassword` | `{ room, label, password? }` | `{ rooms }` |
+| `removePassword` | `{ room, passwordId }` | `{ rooms }` |
+
+```
+rooms: [{ name, people: ["Anna"], passwords: [{ id, label, password }] }]
+```
+
+- Rooms are sorted by name. `people` are those in the call now; the admin page polls `adminRooms` every 5 s.
+- `adminLogin` takes the password exactly as typed. A wrong one answers `bad_password`; `locked_out` after 5. Both close the socket. Every other method here answers `not_joined` before it.
+- `createRoom` also makes a first password labelled `Family`. An existing name answers `exists`.
+- `label`: trimmed, 1–30 characters, no control characters.
+- `password` in `addPassword`: trimmed, lowercased, 8–64 characters, no control characters. Omitted: the server generates one as `word-word-word-NN`. A password already on that room answers `exists`.
+- At most 50 rooms and 20 passwords per room; beyond that `limit`. Unknown room or id answers `bad_request`.
+- `deleteRoom` and `removePassword` close the sockets of people who joined that way (close code 4001). Their client reconnects, gets `bad_password` and returns to the join screen.
+
+## Edge cases
+
+- Every call request except `join` answers `not_joined` before joining.
+- A repeated `join`, `ready`, `connectTransport`, or a second transport per direction answers `bad_request`. `ready` needs the `recv` transport; `produce` needs `send`.
+- Unknown ids answer `bad_request`. This is normal when a producer disappears just before `resumeConsumer` arrives, so the client ignores it.
+- When someone leaves, `peerLeft` arrives before their `consumerClosed`.
+- A binary frame, invalid JSON or a missing integer `id` closes the socket (1008).
+- `activeSpeaker` repeats while someone talks and is not replayed to new joiners.
+
+## Reconnect
+
+There is no session resume. When the socket closes, or a transport fails and ICE restart does not recover it, the client discards all media objects and runs the join sequence again, with backoff (1, 2, 4, 8 s, then every 8 s). It keeps mute and camera state. It stops on `bad_password`. A first join also stops on `locked_out`, `room_full` and `bad_request`; a reconnect keeps retrying through those, because a stale copy of the person may still hold the place.

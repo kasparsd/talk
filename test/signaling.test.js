@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import WebSocket from 'ws';
+import { once } from 'node:events';
+import { PASSWORD, capabilities, connect, dtlsParameters, join, login, opusParameters, seed, startServer } from './helpers.js';
+
+const from = (ip) => ({ headers: { 'x-forwarded-for': `203.0.113.9, ${ip}` } });
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('signaling', () => {
+	let server;
+	before(async () => {
+		const DATA_DIR = seed('hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok');
+		server = await startServer({ DATA_DIR, MAX_PEERS: '3', TRUST_PROXY: '1' });
+	});
+	after(() => server.stop());
+
+	test('join, peerJoined and peerLeft', async () => {
+		const ann = await join(server, ' Hall ', ' Ann ');
+		assert.deepEqual(ann.peers, []);
+		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'audio/opus'));
+		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'video/VP8'));
+		const bob = await join(server, 'hall', 'Bob');
+		assert.deepEqual(bob.peers, [{ id: ann.peerId, name: 'Ann' }]);
+		assert.deepEqual(await ann.next('peerJoined'), { id: bob.peerId, name: 'Bob' });
+		await bob.close();
+		assert.deepEqual(await ann.next('peerLeft'), { id: bob.peerId });
+		await ann.close();
+	});
+
+	test('wrong password or unknown room closes, and five lock the address out', async () => {
+		const attempt = async (password, ip, room = 'lock') => {
+			const client = await connect(server, from(ip));
+			const error = await client.code('join', { password, room, name: 'x' });
+			if (error) await client.closed;
+			else await client.close();
+			return error;
+		};
+		assert.equal(await attempt(PASSWORD, '198.51.100.1', 'no-such-room'), 'bad_password');
+		for (const room of ['constructor', 'lock', 'lock', 'lock']) {
+			assert.equal(await attempt('wrong-password', '198.51.100.1', room), 'bad_password');
+		}
+		assert.equal(await attempt(PASSWORD, '198.51.100.1'), 'locked_out');
+		assert.equal(await attempt(` ${PASSWORD.toUpperCase()} `, '198.51.100.2'), undefined);
+		// Joining and administration are counted separately.
+		const admin = await login(server, from('198.51.100.1'));
+		await admin.close();
+	});
+
+	test('room is full, then free again', async () => {
+		const peers = [];
+		for (let i = 0; i < 3; i++) peers.push(await join(server, 'full'));
+		const extra = await connect(server);
+		assert.equal(await extra.code('join', { password: PASSWORD, room: 'full', name: 'x' }), 'room_full');
+		await extra.closed;
+		await peers[0].close();
+		await peers[1].next('peerLeft');
+		peers.push(await join(server, 'full'));
+		await Promise.all(peers.map((p) => p.close()));
+	});
+
+	test('simultaneous joins respect the room limit', async () => {
+		const clients = await Promise.all(Array.from({ length: 6 }, () => connect(server)));
+		const results = await Promise.all(clients.map((c) => c.request('join', { password: PASSWORD, room: 'rush', name: 'x' })));
+		assert.equal(results.filter((r) => r.ok).length, 3);
+		assert.ok(results.filter((r) => !r.ok).every((r) => r.error.code === 'room_full'));
+		await Promise.all(clients.map((c) => c.close()));
+	});
+
+	test('sockets closing mid-join leak nothing', async () => {
+		// Join and vanish immediately, while the router is still being created.
+		for (let i = 0; i < 10; i++) {
+			const client = await connect(server);
+			client.request('join', { password: PASSWORD, room: 'ghost', name: 'x' });
+			client.ws.close();
+			await client.closed;
+		}
+		await wait(200);
+		const peers = [];
+		for (let i = 0; i < 3; i++) peers.push(await join(server, 'ghost'));
+		await Promise.all(peers.map((p) => p.close()));
+	});
+
+	test('transports: create, connect, restart ICE, ownership', async () => {
+		const ann = await join(server, 'ice');
+		const eve = await join(server, 'ice');
+		const transport = await ann.ok('createTransport', { direction: 'send' });
+		assert.ok(transport.id && transport.iceParameters && transport.dtlsParameters.fingerprints.length);
+		assert.deepEqual([...new Set(transport.iceCandidates.map((c) => c.protocol))].sort(), ['tcp', 'udp']);
+		assert.equal(await ann.code('createTransport', { direction: 'send' }), 'bad_request');
+
+		const transportId = transport.id;
+		assert.equal(await eve.code('connectTransport', { transportId, dtlsParameters }), 'bad_request');
+		assert.equal(await eve.code('restartIce', { transportId }), 'bad_request');
+		assert.equal(await ann.code('connectTransport', { transportId, dtlsParameters: { role: 'nope', fingerprints: [] } }), 'bad_request');
+		await ann.ok('connectTransport', { transportId, dtlsParameters });
+		assert.equal(await ann.code('connectTransport', { transportId, dtlsParameters }), 'bad_request');
+		assert.ok((await ann.ok('restartIce', { transportId })).iceParameters.usernameFragment);
+		await Promise.all([ann.close(), eve.close()]);
+	});
+
+	test('produce and consume', async () => {
+		const ann = await join(server, 'media', 'Ann');
+		const bob = await join(server, 'media', 'Bob');
+		await ann.ok('createTransport', { direction: 'send' });
+		assert.equal(await bob.code('ready', { rtpCapabilities: capabilities }), 'bad_request');
+		await bob.ok('createTransport', { direction: 'recv' });
+		const produce = { kind: 'audio', source: 'mic', paused: false, rtpParameters: opusParameters() };
+		assert.equal(await bob.code('produce', produce), 'bad_request');
+		const { producerId } = await ann.ok('produce', produce);
+		assert.equal(await ann.code('produce', produce), 'bad_request');
+
+		// Existing producer is delivered after `ready`.
+		await bob.ok('ready', { rtpCapabilities: capabilities });
+		const consumer = await bob.next('newConsumer');
+		assert.equal(consumer.peerId, ann.peerId);
+		assert.equal(consumer.producerId, producerId);
+		assert.equal(consumer.kind, 'audio');
+		assert.equal(consumer.source, 'mic');
+		assert.equal(consumer.paused, false);
+		assert.ok(consumer.rtpParameters.codecs.length);
+		const { consumerId } = consumer;
+
+		await bob.ok('resumeConsumer', { consumerId });
+		assert.equal(await ann.code('resumeConsumer', { consumerId }), 'bad_request');
+		for (const method of ['pauseProducer', 'resumeProducer', 'closeProducer']) {
+			assert.equal(await bob.code(method, { producerId }), 'bad_request', method);
+		}
+		await ann.ok('pauseProducer', { producerId });
+		assert.deepEqual(await bob.next('consumerPaused'), { consumerId });
+		await ann.ok('resumeProducer', { producerId });
+		assert.deepEqual(await bob.next('consumerResumed'), { consumerId });
+		await ann.ok('closeProducer', { producerId });
+		assert.deepEqual(await bob.next('consumerClosed'), { consumerId });
+
+		// New producer is delivered to an already ready listener; leaving closes it.
+		await ann.ok('produce', { ...produce, paused: true, rtpParameters: opusParameters(22222222) });
+		const second = await bob.next('newConsumer');
+		assert.equal(second.paused, true);
+		await ann.close();
+		assert.deepEqual(await bob.next('consumerClosed'), { consumerId: second.consumerId });
+		assert.equal(bob.notifications.filter((n) => n.method === 'newConsumer').length, 0);
+		await bob.close();
+	});
+
+	test('leaving while consumers are being created is harmless', async () => {
+		const ann = await join(server, 'churn');
+		await ann.ok('createTransport', { direction: 'send' });
+		await ann.ok('produce', { kind: 'audio', source: 'mic', paused: false, rtpParameters: opusParameters() });
+		for (let i = 0; i < 10; i++) {
+			const bob = await join(server, 'churn');
+			bob.request('createTransport', { direction: 'recv' });
+			bob.request('ready', { rtpCapabilities: capabilities });
+			if (i % 2) await wait(i);
+			await bob.close();
+		}
+		const bob = await join(server, 'churn');
+		assert.equal(bob.peers.length, 1);
+		await Promise.all([ann.close(), bob.close()]);
+		assert.equal(server.child.exitCode, null);
+	});
+
+	test('invalid requests get errors and never leak details', async () => {
+		const client = await connect(server);
+		assert.equal(await client.code('createTransport', { direction: 'send' }), 'not_joined');
+		for (const data of [
+			{},
+			{ password: PASSWORD, room: 'bad room!', name: 'x' },
+			{ password: PASSWORD, room: 'a'.repeat(33), name: 'x' },
+			{ password: PASSWORD, room: 'ok', name: '   ' },
+			{ password: PASSWORD, room: 'ok', name: 'a'.repeat(21) },
+			{ password: PASSWORD, room: 'ok', name: 'a\u0007b' },
+			{ password: 12345678, room: 'ok', name: 'x' },
+			[],
+			null,
+		]) {
+			assert.equal(await client.code('join', data), 'bad_request', JSON.stringify(data));
+		}
+		for (const method of ['nope', 'toString', '__proto__', 'constructor', 7]) {
+			assert.equal(await client.code(method, {}), 'bad_request', String(method));
+		}
+		await client.ok('join', { password: PASSWORD, room: 'ok', name: 'x' });
+		assert.equal(await client.code('join', { password: PASSWORD, room: 'ok', name: 'x' }), 'bad_request');
+		assert.equal(await client.code('createTransport', { direction: 'up' }), 'bad_request');
+		await client.ok('createTransport', { direction: 'send' });
+		await client.ok('createTransport', { direction: 'recv' });
+		assert.equal(await client.code('ready', { rtpCapabilities: 'x' }), 'bad_request');
+		const produce = { kind: 'audio', source: 'mic', paused: false };
+		assert.equal(await client.code('produce', { ...produce, source: 'cam', rtpParameters: opusParameters() }), 'bad_request');
+		for (const rtpParameters of [null, {}, { codecs: 'x' }, { codecs: [{ mimeType: 'audio/PCMU' }] }]) {
+			const response = await client.request('produce', { ...produce, rtpParameters });
+			assert.equal(response.error.code, 'bad_request', JSON.stringify(rtpParameters));
+			assert.match(response.error.message, /^(Invalid request|Invalid parameters)$/);
+		}
+		await client.close();
+	});
+
+	test('garbage and oversized frames close the socket', async () => {
+		for (const frame of ['not json', '"text"', '{"method":"join"}', Buffer.from('{"id":1}'), 'x'.repeat(70_000)]) {
+			const client = await connect(server);
+			client.ws.send(frame);
+			await client.closed;
+		}
+		assert.equal((await fetch(`${server.url}/healthz`)).status, 200);
+	});
+
+	test('origin must match host, and only /ws upgrades', async () => {
+		const status = async (path, origin) => {
+			const ws = new WebSocket(`ws://127.0.0.1:${server.port}${path}`, origin ? { origin } : {});
+			const result = await Promise.race([
+				once(ws, 'open').then(() => 101),
+				once(ws, 'unexpected-response').then(([, res]) => res.statusCode),
+			]);
+			ws.on('error', () => {});
+			ws.terminate();
+			return result;
+		};
+		assert.equal(await status('/ws', `http://127.0.0.1:${server.port}`), 101);
+		assert.equal(await status('/ws', 'https://evil.example'), 403);
+		assert.equal(await status('/ws', 'null'), 403);
+		assert.equal(await status('/other'), 404);
+	});
+
+	test('a socket that never authenticates is closed after 10 s, an admin is not', async () => {
+		const admin = await login(server);
+		const client = await connect(server);
+		const started = Date.now();
+		await client.closed;
+		assert.ok(Date.now() - started >= 9000);
+		await wait(200);
+		await admin.ok('adminRooms');
+		await admin.close();
+	});
+});
+
+describe('process', () => {
+	test('refuses to start without an admin password', async () => {
+		await assert.rejects(startServer({ ADMIN_PASSWORD: 'too-short' }), /ADMIN_PASSWORD/);
+	});
+
+	test('SIGTERM and SIGINT shut down cleanly', async () => {
+		for (const signal of ['SIGTERM', 'SIGINT']) {
+			const server = await startServer({ DATA_DIR: seed('bye') });
+			const client = await join(server, 'bye');
+			server.child.kill(signal);
+			assert.equal(await server.exited, 0);
+			assert.equal(await client.closed, 1001);
+		}
+	});
+
+	test('exits non-zero when the mediasoup worker dies', { skip: process.platform === 'win32' }, async () => {
+		const server = await startServer();
+		const { execFileSync } = await import('node:child_process');
+		const [pid] = execFileSync('pgrep', ['-P', String(server.child.pid)]).toString().trim().split('\n');
+		process.kill(Number(pid), 'SIGKILL');
+		assert.equal(await server.exited, 1);
+	});
+});

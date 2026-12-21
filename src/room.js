@@ -1,0 +1,148 @@
+import { randomUUID } from 'node:crypto';
+
+const MEDIA_CODECS = [
+	{ kind: 'audio', mimeType: 'audio/opus', clockRate: 48000, channels: 2 },
+	{ kind: 'video', mimeType: 'video/VP8', clockRate: 90000 },
+];
+
+export class RequestError extends Error {
+	constructor(code, message) {
+		super(message);
+		this.code = code;
+	}
+}
+
+export class Peer {
+	id = randomUUID();
+	name = '';
+	room = null;
+	passwordId = null; // what let them in
+	joined = false; // visible to others
+	closed = false; // socket is gone or access was revoked
+	rtpCapabilities = null;
+	transports = new Map(); // direction → WebRtcTransport
+	producers = new Map(); // source → Producer
+	consumers = new Map(); // id → Consumer
+
+	constructor(notify) {
+		this.notify = notify;
+	}
+}
+
+class Room {
+	peers = new Set();
+	router = null;
+	audioLevels = null;
+
+	constructor(name, worker) {
+		this.name = name;
+		this.ready = this.#open(worker);
+	}
+
+	async #open(worker) {
+		this.router = await worker.createRouter({ mediaCodecs: MEDIA_CODECS });
+		this.audioLevels = await this.router.createAudioLevelObserver({ maxEntries: 1, threshold: -60, interval: 800 });
+		this.audioLevels.on('volumes', ([{ producer }]) => this.broadcast('activeSpeaker', { peerId: producer.appData.peerId }));
+		this.audioLevels.on('silence', () => this.broadcast('activeSpeaker', { peerId: null }));
+	}
+
+	broadcast(method, data, except) {
+		for (const peer of this.peers) {
+			if (peer.joined && peer !== except) peer.notify(method, data);
+		}
+	}
+
+	async addProducer(peer, { kind, rtpParameters, source, paused }) {
+		const transport = peer.transports.get('send');
+		const producer = await transport.produce({ kind, rtpParameters, paused, appData: { peerId: peer.id, source } });
+		if (kind === 'audio') await this.audioLevels.addProducer({ producerId: producer.id }).catch(() => {});
+		if (peer.closed) throw new RequestError('not_joined', 'Connection closed');
+
+		// Registering and fanning out in one synchronous step means every listener,
+		// whether it became ready before or after, consumes this producer exactly once.
+		peer.producers.set(source, producer);
+		for (const other of this.peers) {
+			if (other !== peer && other.rtpCapabilities) this.consume(other, peer, producer);
+		}
+		return producer;
+	}
+
+	// Called once per listener, after its `ready`.
+	consumeExisting(peer) {
+		for (const other of this.peers) {
+			if (other === peer) continue;
+			for (const producer of other.producers.values()) this.consume(peer, other, producer);
+		}
+	}
+
+	async consume(peer, sender, producer) {
+		try {
+			const { rtpCapabilities } = peer;
+			if (!this.router.canConsume({ producerId: producer.id, rtpCapabilities })) return;
+			const consumer = await peer.transports.get('recv').consume({ producerId: producer.id, rtpCapabilities, paused: true });
+			if (peer.closed || producer.closed || consumer.closed) return consumer.close();
+
+			peer.consumers.set(consumer.id, consumer);
+			consumer.on('producerclose', () => {
+				peer.consumers.delete(consumer.id);
+				peer.notify('consumerClosed', { consumerId: consumer.id });
+			});
+			consumer.on('producerpause', () => peer.notify('consumerPaused', { consumerId: consumer.id }));
+			consumer.on('producerresume', () => peer.notify('consumerResumed', { consumerId: consumer.id }));
+			peer.notify('newConsumer', {
+				peerId: sender.id,
+				consumerId: consumer.id,
+				producerId: producer.id,
+				kind: consumer.kind,
+				source: producer.appData.source,
+				rtpParameters: consumer.rtpParameters,
+				paused: consumer.producerPaused,
+			});
+		} catch (error) {
+			// Expected when either side leaves while the consumer is being created.
+			if (!peer.closed && !producer.closed) console.warn('consume failed:', error.message);
+		}
+	}
+}
+
+export function createRooms({ worker, maxPeers }) {
+	const rooms = new Map();
+
+	return {
+		// Names of the people in the call.
+		people: (name) => [...(rooms.get(name)?.peers ?? [])].filter((peer) => peer.joined).map((peer) => peer.name),
+
+		// Reserves a place synchronously, so the limits hold while the router is still being created.
+		enter(peer, name) {
+			let room = rooms.get(name);
+			if (!room) {
+				room = new Room(name, worker);
+				rooms.set(name, room);
+			} else if (room.peers.size >= maxPeers) {
+				throw new RequestError('room_full', 'This room is full');
+			}
+			room.peers.add(peer);
+			peer.room = room;
+			return room;
+		},
+
+		leave(peer) {
+			const { room } = peer;
+			if (!room) return;
+			peer.room = null;
+			room.peers.delete(peer);
+			for (const transport of peer.transports.values()) transport.close();
+			peer.transports.clear();
+			peer.producers.clear();
+			peer.consumers.clear();
+			if (peer.joined) room.broadcast('peerLeft', { id: peer.id });
+			peer.joined = false;
+
+			if (room.peers.size === 0 && rooms.get(room.name) === room) {
+				rooms.delete(room.name);
+				const close = () => room.router?.close();
+				room.ready.then(close, close);
+			}
+		},
+	};
+}

@@ -1,0 +1,74 @@
+import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { fileURLToPath } from 'node:url';
+import * as mediasoup from 'mediasoup';
+import { loadConfig } from './config.js';
+import { createRequestHandler } from './http.js';
+import { createRooms } from './room.js';
+import { attachSignaling } from './signaling.js';
+import { createStore } from './store.js';
+
+async function main() {
+	const config = loadConfig();
+	if (!process.env.ANNOUNCED_ADDRESS) {
+		console.warn('ANNOUNCED_ADDRESS is not set: only this machine can send and receive media');
+	}
+
+	const store = createStore(config.dataDir);
+
+	let stopping = false;
+	const worker = await mediasoup.createWorker();
+	worker.on('died', (error) => {
+		if (stopping) return;
+		console.error('mediasoup worker died:', error.message);
+		process.exit(1);
+	});
+
+	const listen = { ip: config.rtcListenIp, announcedAddress: config.announcedAddress, port: config.rtcPort };
+	const webRtcServer = await worker.createWebRtcServer({
+		listenInfos: [
+			{ protocol: 'udp', ...listen },
+			{ protocol: 'tcp', ...listen },
+		],
+	});
+
+	const handler = createRequestHandler(fileURLToPath(new URL('../dist', import.meta.url)));
+	const server = config.tls
+		? https.createServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handler)
+		: http.createServer(handler);
+	const signaling = attachSignaling(server, {
+		rooms: createRooms({ worker, maxPeers: config.maxPeers }),
+		webRtcServer,
+		store,
+		adminPassword: config.adminPassword,
+		trustProxy: config.trustProxy,
+	});
+
+	await new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(config.port, config.host, resolve);
+	});
+	const scheme = config.tls ? 'https' : 'http';
+	console.log(`talk listening on ${scheme}://${config.host}:${server.address().port} (media port ${config.rtcPort})`);
+
+	const shutdown = () => {
+		if (stopping) return;
+		stopping = true;
+		signaling.close();
+		server.close();
+		server.closeAllConnections();
+		// Give WebSocket close frames a moment to leave.
+		setTimeout(() => {
+			worker.close();
+			process.exit(0);
+		}, 200);
+	};
+	process.on('SIGINT', shutdown);
+	process.on('SIGTERM', shutdown);
+}
+
+main().catch((error) => {
+	console.error(error.message);
+	process.exit(1);
+});

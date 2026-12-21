@@ -1,0 +1,55 @@
+<script>
+  import AdminScreen from './components/AdminScreen.svelte';
+  import CallScreen from './components/CallScreen.svelte';
+  import JoinScreen from './components/JoinScreen.svelte';
+  import { Call } from './lib/call.svelte.js';
+  import { load, passwordKey, readInvite, save } from './lib/settings.js';
+
+  // Moving between screens is a normal page load, so the path never changes under this component.
+  const admin = /^\/admin\/?$/.test(location.pathname);
+
+  const call = new Call();
+  const invite = readInvite();
+  const room = invite.room || load('room');
+
+  // What is in the join form. Kept here so it survives a failed join.
+  let fields = $state({ name: load('name'), room, password: invite.password || load(passwordKey(room)) });
+
+  function join(details) {
+    save('name', details.name);
+    call.join(details);
+  }
+
+  // A room and its password are remembered once the server has accepted them.
+  $effect(() => {
+    if (call.status === 'connected') {
+      save('room', call.room);
+      save(passwordKey(call.room), call.password);
+      history.replaceState(history.state, '', `/room/${call.room}`);
+    }
+  });
+
+  $effect(() => {
+    // The field keeps what was typed; only the remembered copy is forgotten, and only if it was tried.
+    const key = passwordKey(call.room);
+    if (call.errorCode === 'bad_password' && load(key) === call.password) save(key, '');
+  });
+
+  // An invite link for this room opened in a tab that already shows the app.
+  function onhashchange() {
+    const next = readInvite();
+    if (!next.password) return;
+    if (next.room) fields.room = next.room;
+    fields.password = next.password;
+  }
+</script>
+
+<svelte:window {onhashchange} />
+
+{#if admin}
+  <AdminScreen />
+{:else if call.status === 'idle'}
+  <JoinScreen bind:fields error={call.error} errorCode={call.errorCode} onjoin={join} />
+{:else}
+  <CallScreen {call} />
+{/if}
