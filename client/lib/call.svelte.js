@@ -10,8 +10,17 @@ const PROBE_TIMEOUT = 3000; // back from another app: how long the socket has to
 const SETTLE = 1000; // and how long the browser has to give the mic and camera back by itself
 const ECHO_PAUSE = 120_000; // after unmuting, how long not to mute for echo again
 
-const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-const VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 24 }, facingMode: 'user' };
+// voiceIsolation is the stronger filter; browsers without it ignore the line.
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true };
+// Square, so phones held upright and computers look alike, and the floating window keeps its shape.
+const VIDEO = {
+  width: { ideal: 480 },
+  height: { ideal: 480 },
+  aspectRatio: { ideal: 1 },
+  resizeMode: 'crop-and-scale',
+  frameRate: { ideal: 24, max: 24 },
+  facingMode: 'user',
+};
 // Enough to follow a game, without tiring the computer that is also running it. No system sound:
 // it would play the others back to themselves.
 const SCREEN = { video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 30 } }, audio: false };

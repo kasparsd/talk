@@ -1,7 +1,7 @@
 // The picture for the floating window when whoever is talking has no camera on: their face and name,
 // drawn to a canvas that plays as video.
 export function faceStream() {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 270 });
+  const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 480 });
   const context = canvas.getContext('2d');
   const [track] = canvas.captureStream?.().getVideoTracks() ?? [];
 
@@ -9,13 +9,13 @@ export function faceStream() {
   function draw(face, name) {
     context.resetTransform();
     context.fillStyle = 'black';
-    context.fillRect(0, 0, 480, 270);
+    context.fillRect(0, 0, 480, 480);
     context.fillStyle = 'white';
-    context.font = '600 32px system-ui, sans-serif';
+    context.font = '600 40px system-ui, sans-serif';
     context.textAlign = 'center';
-    context.fillText(name, 240, 245, 450);
-    context.translate(144, 10);
-    context.scale(3, 3); // the face is 64 units square
+    context.fillText(name, 240, 420, 450);
+    context.translate(80, 40);
+    context.scale(5, 5); // the face is 64 units square
     for (const element of face.querySelectorAll('path')) {
       const { fill, stroke, strokeWidth, strokeLinecap, strokeLinejoin } = getComputedStyle(element);
       const path = new Path2D(element.getAttribute('d'));
