@@ -4,7 +4,7 @@
   import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
 
-  let { name, face, self = false, muted, video, speaking, onmute } = $props();
+  let { name, face, level, self = false, muted, video, speaking, onmute } = $props();
 
   const menu = $props.id();
 
@@ -25,7 +25,8 @@
     {#if video}
       <video class={{ mirrored: self }} autoplay playsinline muted {@attach show(video)}></video>
     {:else}
-      <Avatar {name} {face} />
+      <!-- A muted mouth never moves, whatever was last heard. -->
+      <Avatar {name} {face} level={muted ? 0 : level} />
     {/if}
   </div>
   <p class="name" title={name}>

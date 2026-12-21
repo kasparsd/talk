@@ -20,7 +20,8 @@
   $effect(() => {
     if (!card || camera || !person) return;
     const { name } = person;
-    person.face; // redraw at once when they pick another
+    person.face; // redraw at once when they pick another,
+    person.level; // or their mouth moves
     const draw = () => card.draw(face, name);
     draw();
     // A canvas gives a frame only when drawn on, and the window needs them to keep coming.
@@ -65,7 +66,7 @@
     <Icon name="float" />
     {t('float')}
     {#if person && !camera}
-      <span class="float-source" bind:this={face}><Avatar name={person.name} face={person.face} /></span>
+      <span class="float-source" bind:this={face}><Avatar name={person.name} face={person.face} level={person.muted ? 0 : person.level} /></span>
     {/if}
     <video
       class="float-source"

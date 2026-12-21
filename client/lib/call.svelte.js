@@ -1,5 +1,6 @@
 import { mediaSample } from './performance.js';
 import { audioLossDetector } from './loss.js';
+import { mouthLevel } from './mouth.js';
 import { isFloating, isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
@@ -106,6 +107,7 @@ export class Call {
   micProblem = $state('');
   reconnects = 0;
   camerasPaused = $state(false);
+  level = $state(0); // how far your own face's mouth is open
   camOn = $state(false);
   camBusy = $state(false);
   camTrack = $state.raw(null);
@@ -427,6 +429,34 @@ export class Call {
         }
       }
       return measure(reports.flatMap((report) => [...report.values()]), screens);
+    };
+  }
+
+  // Reads how loud everyone is from the audio already flowing, to move the mouths.
+  watchLevels() {
+    const timer = setInterval(async () => {
+      const s = this.#session;
+      if (!s?.ready) return;
+      for (const { consumer, peerId, source } of s.consumers.values()) {
+        const peer = source === 'mic' && this.peers.find((p) => p.id === peerId);
+        if (!peer) continue;
+        // A muted mic sends nothing, which would leave its last loudness standing.
+        const [heard] = peer.muted ? [] : (consumer.rtpReceiver?.getSynchronizationSources?.() ?? []);
+        peer.level = mouthLevel(heard?.audioLevel);
+      }
+      // Your own voice is not received, so it is read from what is being sent.
+      let volume = 0;
+      if (this.micOn && s.mic) {
+        for (const report of (await s.mic.getStats().catch(() => new Map())).values()) {
+          if (report.type === 'media-source') volume = report.audioLevel;
+        }
+      }
+      if (s === this.#session) this.level = mouthLevel(volume);
+    }, 100);
+    return () => {
+      clearInterval(timer);
+      this.level = 0;
+      for (const peer of this.peers) peer.level = 0;
     };
   }
 
@@ -773,7 +803,7 @@ export class Call {
 
   #newPeer(id, name, face) {
     // muted until a microphone shows up: someone without one is only listening
-    return { id, name, face, muted: true, audio: null, video: null, videoPaused: false, screen: null };
+    return { id, name, face, level: 0, muted: true, audio: null, video: null, videoPaused: false, screen: null };
   }
 
   #removeConsumer(s, consumerId) {

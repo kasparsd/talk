@@ -80,6 +80,7 @@ export class MockCall {
       id: `peer${i}`,
       name: NAMES[i % NAMES.length],
       muted: i % 3 === 2,
+      level: 0,
       audio: null,
       video: i % 4 === 0 ? camera((i * 67) % 360) : null,
       videoPaused: false,
@@ -121,6 +122,13 @@ export class MockCall {
   #talk() {
     const talkers = this.peers.filter((peer) => !peer.muted);
     this.speakerId = talkers.length ? talkers[this.#turn++ % talkers.length].id : null;
+  }
+
+  watchLevels() {
+    const timer = setInterval(() => {
+      for (const peer of this.peers) peer.level = peer.id === this.speakerId ? Math.floor(Math.random() * 4) : 0;
+    }, 150);
+    return () => clearInterval(timer);
   }
 
   mutePeer(id) {

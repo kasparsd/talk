@@ -1,8 +1,8 @@
 <script>
   import { avatar } from '../lib/avatar.js';
 
-  let { name, face = 0 } = $props();
-  const drawing = $derived(avatar(name, face));
+  let { name, face = 0, level = 0 } = $props();
+  const drawing = $derived(avatar(name, face, level));
 </script>
 
 <!-- Decoration: the name is written under it. -->

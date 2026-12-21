@@ -92,6 +92,13 @@
     return call.watchAudioLoss();
   });
 
+  // Mouths move only on faces that are showing, and not for those who asked for less motion.
+  const hasFaces = $derived(!call.camTrack || call.peers.some((peer) => !peer.video || peer.videoPaused || call.camerasPaused));
+  $effect(() => {
+    if (call.status !== 'connected' || !hasFaces || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    return untrack(() => call.watchLevels());
+  });
+
   // Only while the mic is on. Not on iOS: a second user of the audio there can disturb the call.
   $effect(() => {
     // A disconnect clears the peer list. Wait for the new session before loading the worklet again.
@@ -143,6 +150,7 @@
   <Tile
     name={call.name}
     face={call.face}
+    level={call.level}
     self
     muted={!call.micOn || !call.hasMic}
     video={call.camTrack}
@@ -154,6 +162,7 @@
   <Tile
     name={peer.name}
     face={peer.face}
+    level={peer.level}
     muted={peer.muted}
     video={call.camerasPaused || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}

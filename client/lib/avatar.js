@@ -100,33 +100,50 @@ const PIXEL_MOUTHS = [
   block(3, 5, 2, 2),
 ];
 
-function pixel(pick) {
+const oval = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
+
+// Talking, at loudness 1 to 3, each kind in its own manner. These take the place of the resting mouth.
+const creatureTalk = (level) => [
+  ['ink', oval(32, 50, 5 + level * 1.5, 1 + level * 2.2)],
+  ...(level > 2 ? [['tongue', oval(32, 53.5, 4.5, 2)]] : []),
+];
+// a sound meter
+const robotTalk = (level) => [
+  ['ink', box(19, 43, 26, 12, 3)],
+  ['tooth', [0.55, 0.85, 1, 0.75, 0.5].map((part, i) => {
+    const height = Math.max(1.5, level * 3 * part);
+    return box(21.5 + i * 4.6, 49 - height / 2, 2.6, height);
+  }).join('')],
+];
+const pixelTalk = (level) => [['ink', [box(28, 44, 8, 12), box(24, 44, 16, 12), box(16, 40, 32, 16)][level - 1]]];
+
+function pixel(pick, level) {
   const eye = pick(3, 2) ? 3 : 4; // the row the eyes are on
   return [
     ['skin', block(1, 1, 6, 7) + (pick(4, 2) ? block(0, 3, 1, 2) + block(7, 3, 1, 2) : '')],
     ['shade', HAIR[pick(5, HAIR.length)]],
     ['white', block(2, eye) + block(5, eye)],
     ['ink', box(2 * 8 + 4, eye * 8, 4, 8) + box(5 * 8, eye * 8, 4, 8)],
-    ['ink', PIXEL_MOUTHS[pick(6, PIXEL_MOUTHS.length)]],
+    ...(level ? pixelTalk(level) : [['ink', PIXEL_MOUTHS[pick(6, PIXEL_MOUTHS.length)]]]),
   ];
 }
 
-function creature(pick) {
+function creature(pick, level) {
   return [
     ...TOPS[pick(2, TOPS.length)],
     ['skin', HEADS[pick(3, HEADS.length)]],
     ...EYES[pick(4, EYES.length)],
-    ...MOUTHS[pick(5, MOUTHS.length)],
+    ...(level ? creatureTalk(level) : MOUTHS[pick(5, MOUTHS.length)]),
   ];
 }
 
-function robot(pick) {
+function robot(pick, level) {
   return [
     ...AERIALS[pick(2, AERIALS.length)],
     ['shade', box(3, 31, 8, 14, 2) + box(53, 31, 8, 14, 2)],
     ['skin', PLATES[pick(3, PLATES.length)]],
     ...LAMPS[pick(4, LAMPS.length)],
-    ...GRILLES[pick(5, GRILLES.length)],
+    ...(level ? robotTalk(level) : GRILLES[pick(5, GRILLES.length)]),
   ];
 }
 
@@ -145,10 +162,10 @@ function mix(h) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-export function avatar(name, face = 0) {
+export function avatar(name, face = 0, level = 0) {
   // Keyboards differ in how they compose letters like ē, so compare them in one form.
   // Names cannot hold a line break, so no name can pass for another one's second face.
   const seed = hash(name.normalize('NFC') + (face ? `\n${face}` : ''));
   const pick = (trait, count) => mix((seed + Math.imul(trait, 0x9e3779b9)) >>> 0) % count;
-  return { colour: pick(1, COLOURS), shapes: KINDS[Math.floor(face / 3) % KINDS.length](pick) };
+  return { colour: pick(1, COLOURS), shapes: KINDS[Math.floor(face / 3) % KINDS.length](pick, level) };
 }
