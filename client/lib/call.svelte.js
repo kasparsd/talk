@@ -1,3 +1,4 @@
+import { audioLossDetector } from './loss.js';
 import { isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
@@ -100,6 +101,7 @@ export class Call {
   /** Who muted this mic, until it is pressed again. */
   mutedBy = $state('');
   micProblem = $state('');
+  camerasPaused = $state(false);
   camOn = $state(false);
   camBusy = $state(false);
   camTrack = $state.raw(null);
@@ -131,6 +133,10 @@ export class Call {
   #screenTimer;
 
   constructor() {
+    const updateVideo = () => this.#updateVideo();
+    for (const event of ['visibilitychange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
+      document.addEventListener(event, updateVideo, true);
+    }
     const back = () => this.#comeBack();
     document.addEventListener('visibilitychange', back);
     addEventListener('pageshow', back);
@@ -373,6 +379,53 @@ export class Call {
     this.hasMic = false;
     await this.#openMic();
     this.#syncMic();
+  }
+
+  // Pause only incoming pictures. A floating window can switch speakers while the tab is hidden.
+  #wantsVideo(source) {
+    if (source === 'cam' && this.camerasPaused) return false;
+    return !document.hidden || !!document.pictureInPictureElement ||
+      [...document.querySelectorAll('video')].some((video) => video.webkitPresentationMode === 'picture-in-picture');
+  }
+
+  #updateVideo() {
+    const s = this.#session;
+    if (!s?.ready) return;
+    for (const [consumerId, entry] of s.consumers) {
+      if (entry.source === 'mic') continue;
+      const wanted = this.#wantsVideo(entry.source);
+      if (entry.receiving === wanted) continue;
+      entry.receiving = wanted;
+      this.#request(s, wanted ? 'resumeConsumer' : 'pauseConsumer', { consumerId })
+        .catch(ignoreRejection)
+        .catch(() => this.#retry(s));
+    }
+  }
+
+  // The call screen runs this only while someone else has a camera on.
+  watchAudioLoss() {
+    const s = this.#session;
+    let detect = audioLossDetector();
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (document.hidden || s.recv.connectionState !== 'connected') {
+        detect = audioLossDetector();
+        return;
+      }
+      const reports = await s.recv.getStats().catch(() => null);
+      if (stopped || !reports || s !== this.#session || !detect(reports)) return;
+      this.camerasPaused = true;
+      this.#updateVideo();
+    }, 3000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }
+
+  resumeCameras() {
+    this.camerasPaused = false;
+    this.#updateVideo();
   }
 
   // Back from another app, or back online. iOS may have suspended the page, closed the socket
@@ -643,7 +696,8 @@ export class Call {
         const { peerId, consumerId, producerId, kind, source, rtpParameters, paused } = data;
         const consumer = await s.recv.consume({ id: consumerId, producerId, kind, rtpParameters, streamId: peerId });
         if (s !== this.#session) return consumer.close();
-        s.consumers.set(consumerId, { consumer, peerId, source });
+        const receiving = kind === 'audio' || this.#wantsVideo(source);
+        s.consumers.set(consumerId, { consumer, peerId, source, receiving });
         const peer = this.peers.find((p) => p.id === peerId);
         if (peer && source === 'mic') {
           peer.audio = consumer.track;
@@ -655,7 +709,7 @@ export class Call {
           peer.videoPaused = paused;
         }
         // The producer may have disappeared just before this arrives.
-        await this.#request(s, 'resumeConsumer', { consumerId }).catch(ignoreRejection);
+        if (receiving) await this.#request(s, 'resumeConsumer', { consumerId }).catch(ignoreRejection);
         break;
       }
       case 'consumerClosed':
@@ -735,6 +789,7 @@ export class Call {
   #dropSession() {
     const s = this.#session;
     this.#session = null;
+    this.camerasPaused = false;
     this.selfId = this.speakerId = null;
     this.peers = [];
     this.needsTap = false;

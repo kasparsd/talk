@@ -15,6 +15,7 @@ services:
       ANNOUNCED_ADDRESS: ${ANNOUNCED_ADDRESS:-}
       # 1 is right behind nginx. Use 0 if browsers reach the container directly.
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       PUSH_SUBJECT: ${PUSH_SUBJECT:-}
     volumes:
       - data:/data

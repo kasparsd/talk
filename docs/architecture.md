@@ -47,6 +47,7 @@ Environment variables, optionally from `.env`.
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `METRICS_TOKEN` | unset | Enables [read-only monitoring](deployment.md#monitoring). At least 16 printable ASCII characters without spaces, distinct from the admin password |
 | `ADMIN_PASSWORD` | required | Manages rooms, at least 12 characters |
 | `DATA_DIR` | `data` | Folder for `rooms.json` and `push.json`, must be writable |
 | `ANNOUNCED_ADDRESS` | `127.0.0.1` (warns) | Public IP or DNS name browsers send media to |
@@ -95,7 +96,9 @@ iPadOS and iOS may suspend a page in the background, which no page can prevent. 
 - Codecs: Opus (in-band FEC, DTX) and VP8. Every target browser has both.
 - Microphone: echo cancellation, noise suppression, auto gain. Muting pauses the producer and disables the track.
 - Echo safety net (client only, on top of browser echo cancellation): `client/lib/echo.js` compares the loudness of this mic with what this device is playing. A consistent delayed copy (correlation ≥ 0.85 at 50–1000 ms, five windows in a row) or 3 s of loud narrow-band howl mutes the mic; after the person unmutes it stays out of the way for 2 minutes. It is tuned on synthetic signals only, to miss an echo rather than mute a child who is talking; not yet tried on real speakers.
-- Camera: 640×360, 24 fps, at most 500 kbit/s, one layer. Turning it off closes the producer and stops the track, so the camera light goes out.
+- Camera: ideally 480×480, 24 fps, at most 500 kbit/s, one layer. Turning it off closes the producer and stops the track, so the camera light goes out.
+- A hidden tab pauses its incoming camera and screen subscriptions at the server. Audio, outgoing capture and the speaker window keep working. Returning to the tab resumes video.
+- When a remote camera is present, a visible call samples incoming audio packet counters every 3 seconds. Two consecutive samples with at least 50 packets each and at least 15% loss pause incoming cameras locally until the person chooses **Show cameras** or reconnects. Screen shares, outgoing capture and other viewers are unaffected.
 - Active speaker: mediasoup `AudioLevelObserver` per room.
 - Worst case per person with 8 cameras: about 0.5 Mbit/s up, 3.5 Mbit/s down. The server sends about 30 Mbit/s for one full room.
 

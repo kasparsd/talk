@@ -43,6 +43,8 @@ Run these in two terminals with `ADMIN_PASSWORD` set in `.env`, then open the ad
 
 The optional browser check uses an isolated server, a temporary Chrome profile and three participants with simulated microphones, cameras and screen capture. It checks incoming audio energy and decoded frames in background tabs, reconnects the sharer, restarts the server, checks mute and share controls, then verifies that leaving stops capture. No physical devices or running Talk server are needed.
 
+Set `PEOPLE=8` on the last command to exercise a full room. The check verifies that hidden tabs still receive audio and that incoming video pauses unless a picture-in-picture window is open.
+
 With Node.js 22.12 or newer and Chrome installed, run the following from the project root. Set `CHROME` to your browser executable.
 
 ```bash
@@ -61,7 +63,7 @@ This README is the root; everything else lives in [docs/](docs/).
 | [Architecture](docs/architecture.md) | Design decisions, layout, configuration, limits |
 | [Protocol](docs/protocol.md) | WebSocket signaling contract |
 | [Interface](docs/ui.md) | Look, layout and copy rules |
-| [Deployment](docs/deployment.md) | Docker or Node setup, nginx, TLS, firewall, troubleshooting |
+| [Deployment](docs/deployment.md) | Docker or Node setup, nginx, TLS, firewall, monitoring, troubleshooting |
 | [Releases](docs/releases.md) | Release notes, versions and the published image |
 
 Inspired by [MiroTalk SFU](https://github.com/miroslavpejic85/mirotalksfu), written from scratch and much smaller.

@@ -36,14 +36,17 @@ async function main() {
 		],
 	});
 
+	const rooms = createRooms({ worker, maxPeers: config.maxPeers });
 	const handler = createRequestHandler(fileURLToPath(new URL('../dist', import.meta.url)), {
 		trustProxy: config.trustProxy,
+		metricsToken: config.metricsToken,
+		stats: rooms.stats,
 	});
 	const server = config.tls
 		? https.createServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handler)
 		: http.createServer(handler);
 	const signaling = attachSignaling(server, {
-		rooms: createRooms({ worker, maxPeers: config.maxPeers }),
+		rooms,
 		webRtcServer,
 		store,
 		push,

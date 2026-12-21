@@ -36,6 +36,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 | `pauseProducer` | `{ producerId }` | `{}` |
 | `resumeProducer` | `{ producerId }` | `{}` |
 | `closeProducer` | `{ producerId }` | `{}` |
+| `pauseConsumer` | `{ consumerId }` (own incoming video only) | `{}` |
 | `resumeConsumer` | `{ consumerId }` | `{}` |
 | `restartIce` | `{ transportId }` | `{ iceParameters }` |
 
@@ -58,7 +59,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 | `consumerResumed` | `{ consumerId }` |
 | `activeSpeaker` | `{ peerId }` (`null` when nobody is talking) |
 
-Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer`. `paused` in `newConsumer` says whether the **sender** is muted.
+Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer` for audio and visible video. A hidden tab without picture-in-picture leaves new video paused and sends `pauseConsumer` for existing video. It resumes these subscriptions on return unless incoming cameras are paused for audio loss. `paused` in `newConsumer` says whether the **sender** is muted.
 
 `newConsumer` for existing producers follows the `ready` response. A client handles notifications in the order received, so `consumerClosed` can never overtake its `newConsumer`.
 
@@ -99,18 +100,19 @@ A client whose capture is still running produces it again after a reconnect. Its
 
 | method | request data | response data |
 |---|---|---|
-| `adminLogin` | `{ password }` | `{ rooms }` |
-| `adminRooms` | `{}` | `{ rooms }` |
+| `adminLogin` | `{ password }` | `{ rooms, stats }` |
+| `adminRooms` | `{}` | `{ rooms, stats }` |
 | `suggest` | `{}` | `{ room, password }` |
-| `createRoom` | `{ room, password? }` | `{ rooms }` |
-| `deleteRoom` | `{ room }` | `{ rooms }` |
-| `addPassword` | `{ room, label, password? }` | `{ rooms }` |
-| `removePassword` | `{ room, passwordId }` | `{ rooms }` |
+| `createRoom` | `{ room, password? }` | `{ rooms, stats }` |
+| `deleteRoom` | `{ room }` | `{ rooms, stats }` |
+| `addPassword` | `{ room, label, password? }` | `{ rooms, stats }` |
+| `removePassword` | `{ room, passwordId }` | `{ rooms, stats }` |
 
 ```
 rooms: [{ name, people: ["Anna"], passwords: [{ id, label, password }] }]
 ```
 
+- `stats` contains the same aggregate numbers as [the monitoring endpoints](deployment.md#monitoring), even when external monitoring is disabled.
 - Rooms are sorted by name. `people` are those in the call now; the admin page polls `adminRooms` every 5 s.
 - `adminLogin` takes the password exactly as typed. A wrong one answers `bad_password`; `locked_out` after 5. Both close the socket. Every other method here answers `not_joined` before it.
 - `suggest` offers values for a new room: a name of two words that no room has, and a password as the server generates them. Nothing is stored or reserved. The admin page also fills the add-password row with that `password`.

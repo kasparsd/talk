@@ -207,6 +207,13 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			reply();
 		},
 
+		async pauseConsumer(peer, { consumerId }, reply) {
+			const consumer = peer.consumers.get(consumerId);
+			if (consumer?.kind !== 'video') throw invalid('Unknown video consumer');
+			await consumer.pause();
+			reply();
+		},
+
 		async resumeConsumer(peer, { consumerId }, reply) {
 			const consumer = peer.consumers.get(consumerId);
 			if (!consumer) throw invalid('Unknown consumer');
@@ -220,6 +227,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 	};
 
 	const adminRooms = () => ({
+		stats: rooms.stats(),
 		rooms: store.list().map(({ name, passwords }) => ({ name, people: rooms.people(name), passwords })),
 	});
 

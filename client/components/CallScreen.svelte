@@ -37,6 +37,7 @@
   // Someone else's screen takes the large spot in both views. Your own is not shown back to you.
   const sharer = $derived(call.peers.find((peer) => peer.screen));
   const large = $derived(sharer || view === 'speaker');
+  const main = $derived(sharer ? null : spotlight);
 
   $effect(() => {
     const id = call.speakerId;
@@ -82,6 +83,12 @@
   // Tells the server again each time the room is (re)connected.
   $effect(() => {
     if (call.status === 'connected') untrack(() => notifier.resume());
+  });
+
+  const hasCameras = $derived(call.peers.some((peer) => peer.video));
+  $effect(() => {
+    if (call.mock || call.status !== 'connected' || call.camerasPaused || !hasCameras) return;
+    return call.watchAudioLoss();
   });
 
   // Only while the mic is on. Not on iOS: a second user of the audio there can disturb the call.
@@ -145,7 +152,7 @@
   <Tile
     name={peer.name}
     muted={peer.muted}
-    video={peer.videoPaused ? null : peer.video}
+    video={call.camerasPaused || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}
     onmute={() => call.mutePeer(peer.id)}
   />
@@ -225,6 +232,12 @@
   <div class={call.camProblem && 'problem'} role="alert">
     {#if call.camProblem}<strong>{t('cameraIsOff')}</strong>{t(call.camProblem)}{/if}
   </div>
+  {#if call.camerasPaused && hasCameras}
+    <div class="notice">
+      <p role="status">{t('camerasPaused')}</p>
+      <button onclick={() => call.resumeCameras()}>{t('resumeCameras')}</button>
+    </div>
+  {/if}
   {#if call.needsTap}
     <div class="notice">
       <p role="status"><strong>{t('noSound')}</strong></p>
@@ -236,7 +249,6 @@
   {#if alone}<p class="pill" aria-hidden="true">{t('floatAlone')}</p>{/if}
 
   {#if large}
-    {@const main = sharer ? null : spotlight}
     <div class="stage">
       <ul class="spot">
         {#if sharer}
@@ -324,7 +336,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float person={floatPerson} onunavailable={explainFloat} />
+      <Float person={floatPerson} paused={call.camerasPaused} onunavailable={explainFloat} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}

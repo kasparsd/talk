@@ -7,12 +7,12 @@
 
   // Whoever is talking, in a window that floats over other apps (picture in picture): their camera,
   // or else their face and name.
-  let { person, onunavailable } = $props();
+  let { person, paused, onunavailable } = $props();
 
   let video = $state();
   let floating = $state(false);
 
-  const camera = $derived(person?.video && !person.videoPaused ? person.video : null);
+  const camera = $derived(!paused && person?.video && !person.videoPaused ? person.video : null);
   const card = canFloat() ? faceStream() : null;
   const track = $derived(camera ?? (person && card ? card.track : null));
   let face = $state();

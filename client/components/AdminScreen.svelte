@@ -109,6 +109,14 @@
   {:else}
     <h1 tabindex="-1" {@attach focus}>{t('rooms')}</h1>
     <p class="notice" role="status">{admin.online ? '' : t('connectionLost')}</p>
+    {#if admin.online && admin.stats}
+      <details>
+        <summary>{t('serverStatus')}</summary>
+        <p>{t('roomStats', admin.stats)}</p>
+        <p>{t('mediaStats', admin.stats)}</p>
+        <p>{t('serverUptime', Math.floor(admin.stats.uptime_seconds / 60))}</p>
+      </details>
+    {/if}
     {#snippet createCard(field)}
       <div class={[createProblem && createField === field && 'problem']} id="create-{field}-problem" role="alert">
         {#if createProblem && createField === field}<strong>{t(createProblem)[0]}</strong>{t(createProblem)[1]}{/if}

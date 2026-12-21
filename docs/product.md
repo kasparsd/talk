@@ -32,6 +32,8 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 - Installable to the home screen, with opt-in **Notify me** per room: a notification when someone enters. It goes through the browser vendor's push service, encrypted to the device.
 - Link previews that name the app, never a room or password.
 - Automatic reconnect after network drops and server restarts.
+- Voice takes priority. Hidden tabs stop receiving video unless a small window is open. If sound keeps breaking up, Talk can hide incoming cameras on that device. The person can show them again.
+- The admin can check server status. Optional read-only monitoring reports aggregate counts without identifying rooms or people.
 - Current Chrome, Edge, Firefox and Safari, including phones and tablets.
 
 ## Out of scope

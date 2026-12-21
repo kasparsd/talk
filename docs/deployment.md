@@ -129,6 +129,27 @@ sudo install -d -o talk -g talk -m 700 /opt/talk/data
 sudo systemctl enable --now talk
 ```
 
+## Monitoring
+
+Open **Server status** in `/admin` for current room, participant, microphone, camera and screen share counts and uptime. It refreshes with the room list every five seconds. No monitoring credentials are needed in the browser.
+
+`GET /healthz` is a public process check. To enable the two read-only monitoring endpoints, generate a separate random secret (for example with `openssl rand -hex 32`), set `METRICS_TOKEN` in the server environment and restart Talk. Use HTTPS or loopback. Keep the token out of URLs. Without configuration both endpoints return 404. Missing or invalid authorization returns 401 when enabled.
+
+- `GET /stats` returns JSON. With the token in your shell environment, run `curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" https://talk.example.com/stats`.
+- `GET /metrics` exposes the same numbers in Prometheus text format with a `talk_` prefix. Save just the token in a file readable by Prometheus and add this job under `scrape_configs`.
+
+```yaml
+- job_name: talk
+  scheme: https
+  authorization:
+    type: Bearer
+    credentials_file: /etc/prometheus/talk-token
+  static_configs:
+    - targets: ["talk.example.com"]
+```
+
+Counts are server-wide, with no names or room labels. Active rooms have at least one joined participant. Media counts exclude paused sources. Subscriptions count unpaused forwarding paths, including screen shares under video. They cannot establish that a browser decoded the stream. CPU seconds and resident memory cover Node.js only. Use container or host metrics to include the separate mediasoup worker and network traffic.
+
 ## Updating
 
 ```bash

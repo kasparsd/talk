@@ -25,8 +25,14 @@ export function loadConfig(env = process.env) {
 	if (adminPassword.length < 12) throw new Error('ADMIN_PASSWORD is required (at least 12 characters)');
 	if (Boolean(env.TLS_CERT) !== Boolean(env.TLS_KEY)) throw new Error('Set both TLS_CERT and TLS_KEY, or neither');
 
+	const metricsToken = env.METRICS_TOKEN || '';
+	if (metricsToken && (metricsToken === adminPassword || !/^[!-~]{16,}$/.test(metricsToken))) {
+		throw new Error('METRICS_TOKEN must be distinct from ADMIN_PASSWORD and contain 16 or more printable ASCII characters without spaces');
+	}
+
 	return {
 		adminPassword,
+		metricsToken,
 		dataDir: env.DATA_DIR || 'data',
 		announcedAddress: env.ANNOUNCED_ADDRESS || '127.0.0.1',
 		pushSubject: pushSubject(env),

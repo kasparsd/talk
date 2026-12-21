@@ -9,6 +9,7 @@ const POLL_INTERVAL = 5000;
 export class Admin {
   /** null until logged in */
   rooms = $state.raw(null);
+  stats = $state.raw(null);
   online = $state(true);
   busy = $state(false);
   /** Why logging in failed: '', 'bad_password', 'locked_out' or another code. */
@@ -102,6 +103,7 @@ export class Admin {
     this.#pending.delete(message.id);
     clearTimeout(pending.timer);
     if (message.ok) {
+      if (message.data.stats) this.stats = message.data.stats;
       if (message.data.rooms) this.rooms = message.data.rooms;
       pending.resolve(message.data);
     } else {

@@ -111,6 +111,11 @@ describe('signaling', () => {
 		const consumer = await bob.next('newConsumer');
 		assert.equal(consumer.source, 'screen');
 		assert.equal(consumer.producerId, producerId);
+		const subscription = { consumerId: consumer.consumerId };
+		await bob.ok('resumeConsumer', subscription);
+		await bob.ok('pauseConsumer', subscription);
+		assert.equal(await ann.code('pauseConsumer', subscription), 'bad_request');
+		await bob.ok('resumeConsumer', subscription);
 		assert.equal(await bob.code('produce', share(6)), 'screen_taken');
 		await ann.ok('closeProducer', { producerId });
 		assert.deepEqual(await bob.next('consumerClosed'), { consumerId: consumer.consumerId });
@@ -215,6 +220,7 @@ describe('signaling', () => {
 		const { consumerId } = consumer;
 
 		await bob.ok('resumeConsumer', { consumerId });
+		assert.equal(await bob.code('pauseConsumer', { consumerId }), 'bad_request');
 		assert.equal(await ann.code('resumeConsumer', { consumerId }), 'bad_request');
 		for (const method of ['pauseProducer', 'resumeProducer', 'closeProducer']) {
 			assert.equal(await bob.code(method, { producerId }), 'bad_request', method);

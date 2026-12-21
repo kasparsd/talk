@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { isRoomName } from './store.js';
+import { timingSafeEqual } from 'node:crypto';
+import { prometheus } from './stats.js';
+import { digest, isRoomName } from './store.js';
 
 const TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -62,8 +64,9 @@ function loadFiles(root) {
 	return files;
 }
 
-export function createRequestHandler(root, { trustProxy = false } = {}) {
+export function createRequestHandler(root, { trustProxy = false, metricsToken, stats } = {}) {
 	const files = loadFiles(root);
+	const expected = metricsToken && digest(`Bearer ${metricsToken}`);
 
 	return (req, res) => {
 		const send = (status, type, body, headers = {}) => {
@@ -81,6 +84,15 @@ export function createRequestHandler(root, { trustProxy = false } = {}) {
 
 		const path = req.url.split('?', 1)[0];
 		if (path === '/healthz') return text(200, 'ok', { 'Cache-Control': 'no-store' });
+
+		if (expected && (path === '/stats' || path === '/metrics')) {
+			const headers = { 'Cache-Control': 'no-store' };
+			if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) {
+				return text(401, 'Unauthorized', { ...headers, 'WWW-Authenticate': 'Bearer' });
+			}
+			if (path === '/stats') return send(200, 'application/json', JSON.stringify(stats()), headers);
+			return send(200, 'text/plain; version=0.0.4; charset=utf-8', prometheus(stats()), headers);
+		}
 
 		const file = files.get(isAppPath(path) ? '/index.html' : path);
 		if (!file) return text(404, 'Not found');
