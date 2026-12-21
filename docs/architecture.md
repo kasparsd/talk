@@ -80,7 +80,7 @@ Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on e
 
 A screen share is a third producer (`screen`) beside `mic` and `cam`, at most one per room, 1280×720, 30 fps, 2 Mbit/s, without system sound. The button exists only where the browser can capture. A full room adds about 14 Mbit/s of server egress. Sharing a whole screen can show private things to the room, so the button says it is on for as long as it runs.
 
-iPadOS and iOS may suspend a page in the background, which no page can prevent. The client sets the audio session type, and on return reconnects at once, resumes playback and reacquires ended devices without unmuting anyone. The echo monitor is off on iOS. None of this has been tried on a real device.
+iPadOS and iOS may suspend a page in the background, which no page can prevent. The client sets the audio session type, and on return reconnects at once, resumes playback and reacquires ended devices without unmuting anyone. The echo monitor is off on iOS. Elsewhere it runs only with a live session and an enabled mic. A disconnect releases its audio context and the next connection starts a fresh monitor. None of this has been tried on a real device.
 
 `?mock=N` on `/` renders the call screen with made-up people from `client/lib/mock-call.svelte.js`, with no server or devices.
 

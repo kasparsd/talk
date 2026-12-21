@@ -46,12 +46,16 @@ export function watchEcho(micTrack, remoteTracks, onEcho) {
     await context.resume();
   }
 
-  start().catch((error) => {
-    if (!closed) console.warn(error);
-  });
-
-  return () => {
+  function stop() {
+    if (closed) return;
     closed = true;
     context?.close().catch(() => {});
-  };
+  }
+
+  start().catch((error) => {
+    if (!closed) console.warn(error);
+    stop();
+  });
+
+  return stop;
 }

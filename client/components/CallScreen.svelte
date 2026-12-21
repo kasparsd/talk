@@ -86,7 +86,8 @@
 
   // Only while the mic is on. Not on iOS: a second user of the audio there can disturb the call.
   $effect(() => {
-    if (isIOS() || !(call.micOn && call.hasMic && call.micTrack)) return;
+    // A disconnect clears the peer list. Wait for the new session before loading the worklet again.
+    if (call.status !== 'connected' || isIOS() || !(call.micOn && call.hasMic && call.micTrack)) return;
     const others = call.peers.flatMap((peer) => peer.audio ?? []);
     return untrack(() => watchEcho(call.micTrack, others, () => call.muteForEcho()));
   });

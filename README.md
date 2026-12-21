@@ -39,6 +39,18 @@ npm run dev
 
 Run these in two terminals with `ADMIN_PASSWORD` set in `.env`, then open the address Vite prints. `npm test` runs the server tests.
 
+### Check a live call locally
+
+The optional browser check uses an isolated server, a temporary Chrome profile and three participants with simulated microphones, cameras and screen capture. It checks incoming audio energy and decoded frames in background tabs, reconnects the sharer, restarts the server, checks mute and share controls, then verifies that leaving stops capture. No physical devices or running Talk server are needed.
+
+With Node.js 22.12 or newer and Chrome installed, run the following from the project root. Set `CHROME` to your browser executable.
+
+```bash
+npm install --no-save --package-lock=false puppeteer-core@26.3.0
+npm run build
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
+```
+
 ## Documentation
 
 This README is the root; everything else lives in [docs/](docs/).
