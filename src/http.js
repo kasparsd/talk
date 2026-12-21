@@ -68,7 +68,7 @@ export function createRequestHandler(root, { trustProxy = false, metricsToken, s
 	const files = loadFiles(root);
 	const expected = metricsToken && digest(`Bearer ${metricsToken}`);
 
-	return (req, res) => {
+	return async (req, res) => {
 		const send = (status, type, body, headers = {}) => {
 			res.writeHead(status, {
 				...SECURITY_HEADERS,
@@ -90,8 +90,8 @@ export function createRequestHandler(root, { trustProxy = false, metricsToken, s
 			if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) {
 				return text(401, 'Unauthorized', { ...headers, 'WWW-Authenticate': 'Bearer' });
 			}
-			if (path === '/stats') return send(200, 'application/json', JSON.stringify(stats()), headers);
-			return send(200, 'text/plain; version=0.0.4; charset=utf-8', prometheus(stats()), headers);
+			if (path === '/stats') return send(200, 'application/json', JSON.stringify(await stats()), headers);
+			return send(200, 'text/plain; version=0.0.4; charset=utf-8', prometheus(await stats()), headers);
 		}
 
 		const file = files.get(isAppPath(path) ? '/index.html' : path);

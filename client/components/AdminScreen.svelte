@@ -114,6 +114,8 @@
         <summary>{t('serverStatus')}</summary>
         <p>{t('roomStats', admin.stats)}</p>
         <p>{t('mediaStats', admin.stats)}</p>
+        {#if admin.stats.media_send_bits_per_second != null}<p>{t('serverMedia', admin.stats)}</p>{/if}
+        {#if admin.stats.worker_peak_memory_bytes != null}<p>{t('serverMemory', admin.stats)}</p>{/if}
         <p>{t('serverUptime', Math.floor(admin.stats.uptime_seconds / 60))}</p>
       </details>
     {/if}

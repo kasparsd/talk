@@ -236,8 +236,8 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		},
 	};
 
-	const adminRooms = () => ({
-		stats: rooms.stats(),
+	const adminRooms = async (reply) => reply({
+		stats: await rooms.stats(),
 		rooms: store.list().map(({ name, passwords }) => ({ name, people: rooms.people(name), passwords })),
 	});
 
@@ -257,28 +257,28 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 	// Available after adminLogin.
 	const adminHandlers = {
 		adminRooms(data, reply) {
-			reply(adminRooms());
+			return adminRooms(reply);
 		},
 		suggest(data, reply) {
 			reply(store.suggest());
 		},
 		createRoom({ room, password }, reply) {
 			store.createRoom(room, password);
-			reply(adminRooms());
+			return adminRooms(reply);
 		},
 		deleteRoom({ room }, reply) {
 			store.deleteRoom(room);
 			revoke();
-			reply(adminRooms());
+			return adminRooms(reply);
 		},
 		addPassword({ room, label, password }, reply) {
 			store.addPassword(room, label, password);
-			reply(adminRooms());
+			return adminRooms(reply);
 		},
 		removePassword({ room, passwordId }, reply) {
 			store.removePassword(room, passwordId);
 			revoke();
-			reply(adminRooms());
+			return adminRooms(reply);
 		},
 	};
 
@@ -288,7 +288,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		adminLockout.attempt(session.ip, () => timingSafeEqual(digest(password), expected));
 		session.admin = true;
 		session.authenticated();
-		reply(adminRooms());
+		return adminRooms(reply);
 	}
 
 	function dispatch(peer, method, data, reply, session) {

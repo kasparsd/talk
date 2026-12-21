@@ -1,5 +1,6 @@
+import { mediaSample } from './performance.js';
 import { audioLossDetector } from './loss.js';
-import { isIOS } from './platform.js';
+import { isFloating, isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
 import { load } from './settings.js';
@@ -103,6 +104,7 @@ export class Call {
   /** Who muted this mic, until it is pressed again. */
   mutedBy = $state('');
   micProblem = $state('');
+  reconnects = 0;
   camerasPaused = $state(false);
   camOn = $state(false);
   camBusy = $state(false);
@@ -177,6 +179,7 @@ export class Call {
     this.echoMuted = false;
     this.mutedBy = this.screenProblem = this.shareStoppedBy = '';
     this.#echoAfter = 0;
+    this.reconnects = 0;
     this.#joinedOnce = this.#entered = false;
     this.#attempt = 0;
     this.#epoch++;
@@ -386,8 +389,7 @@ export class Call {
   // Pause only incoming pictures. A floating window can switch speakers while the tab is hidden.
   #wantsVideo(source) {
     if (source === 'cam' && this.camerasPaused) return false;
-    return !document.hidden || !!document.pictureInPictureElement ||
-      [...document.querySelectorAll('video')].some((video) => video.webkitPresentationMode === 'picture-in-picture');
+    return !document.hidden || isFloating();
   }
 
   #updateVideo() {
@@ -402,6 +404,30 @@ export class Call {
         .catch(ignoreRejection)
         .catch(() => this.#retry(s));
     }
+  }
+
+  // Each measurement run owns its baseline. A replacement transport starts fresh counters.
+  performanceSampler() {
+    let last, measure;
+    return async () => {
+      const s = this.#session;
+      if (!s?.ready) return null;
+      if (last !== s) {
+        last = s;
+        measure = mediaSample();
+      }
+      const reports = await Promise.all([s.recv.getStats(), s.send.getStats()]);
+      if (s !== this.#session) return null;
+      const screens = new Set();
+      for (const { consumer, source } of s.consumers.values()) {
+        if (source !== 'screen') continue;
+        screens.add(consumer.track.id);
+        for (const encoding of consumer.rtpParameters.encodings) {
+          if (encoding.ssrc != null) screens.add(encoding.ssrc);
+        }
+      }
+      return measure(reports.flatMap((report) => [...report.values()]), screens);
+    };
   }
 
   // The call screen runs this only while someone else has a camera on.
@@ -588,6 +614,7 @@ export class Call {
     await this.#request(s, 'ready', { rtpCapabilities: device.recvRtpCapabilities });
     this.#check(s);
     s.ready = true;
+    if (this.#joinedOnce) this.reconnects++;
     this.#joinedOnce = true;
     this.#attempt = 0;
     this.status = 'connected';

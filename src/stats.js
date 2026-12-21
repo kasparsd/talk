@@ -42,3 +42,40 @@ export function prometheus(stats) {
 		return `# TYPE talk_${name} ${type}\ntalk_${name} ${value}\n`;
 	}).join('');
 }
+
+// Collect on demand. Share the worker round trips across simultaneous scrapes and admin polls.
+export function mediaStats(worker, rooms) {
+	let next = 0;
+	let pending;
+	async function read() {
+		const transports = [];
+		for (const room of rooms.values()) {
+			for (const peer of room.peers) {
+				for (const transport of peer.transports.values()) transports.push(transport);
+			}
+		}
+		const [usage, ...reports] = await Promise.all([
+			worker.getResourceUsage(),
+			...transports.map((transport) => transport.getStats().catch(() => [])),
+		]);
+		const stats = {
+			worker_cpu_seconds_total: (usage.ru_utime + usage.ru_stime) / 1000,
+			worker_peak_memory_bytes: usage.ru_maxrss * 1024,
+			media_receive_bits_per_second: 0,
+			media_send_bits_per_second: 0,
+		};
+		for (const report of reports.flat()) {
+			stats.media_receive_bits_per_second += report.recvBitrate;
+			stats.media_send_bits_per_second += report.sendBitrate;
+		}
+		return stats;
+	}
+
+	return () => {
+		if (performance.now() >= next) {
+			next = performance.now() + 1000;
+			pending = read().catch(() => ({}));
+		}
+		return pending;
+	};
+}

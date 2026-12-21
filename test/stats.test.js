@@ -39,6 +39,10 @@ test('admin, JSON and Prometheus agree on aggregate live counts', async (t) => {
 	const { producerId } = await kid.ok('produce', { kind: 'audio', source: 'mic', paused: false, rtpParameters: opusParameters() });
 	const stats = async () => (await fetch(server.url + '/stats', { headers })).json();
 	const live = await stats();
+	assert.ok(live.worker_cpu_seconds_total >= 0);
+	assert.ok(live.worker_peak_memory_bytes >= 0);
+	assert.equal(live.media_send_bits_per_second, 0);
+	assert.equal(live.media_receive_bits_per_second, 0);
 	assert.equal(live.active_rooms, 1);
 	assert.equal(live.participants, 1);
 	assert.equal(live.microphones, 1);
@@ -47,6 +51,8 @@ test('admin, JSON and Prometheus agree on aggregate live counts', async (t) => {
 	assert.match(response.headers.get('content-type'), /text\/plain; version=0.0.4/);
 	const text = await response.text();
 	assert.match(text, /# TYPE talk_node_cpu_seconds_total counter\n/);
+	assert.match(text, /# TYPE talk_worker_cpu_seconds_total counter\n/);
+	assert.match(text, /# TYPE talk_media_send_bits_per_second gauge\n/);
 	assert.match(text, /talk_microphones 1\n/);
 	for (const secret of ['private-room', 'PrivateName', kid.peerId, producerId, PASSWORD, ADMIN, token, '127.0.0.1']) {
 		assert.ok(!text.includes(secret) && !JSON.stringify(live).includes(secret));

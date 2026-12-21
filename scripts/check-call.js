@@ -1,6 +1,9 @@
 // Optional browser smoke test. See README for setup. Chrome supplies synthetic devices,
 // but capture, encoding, forwarding, decoding and playback use the production app.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { PASSWORD, seed, startServer } from '../test/helpers.js';
@@ -16,6 +19,11 @@ const browser = await puppeteer.launch({
 	ignoreDefaultArgs: ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
 });
 const DATA_DIR = seed('family');
+const report = process.env.REPORT;
+const METRICS_TOKEN = report ? randomUUID() : '';
+const scenarios = [];
+const echoEvents = [];
+const chrome = report && await browser.target().createCDPSession();
 const errors = [];
 let server;
 
@@ -56,6 +64,12 @@ async function join(name) {
 	await page.waitForSelector('nav');
 	await page.click('[aria-label="Mic"]');
 	await page.click('[aria-label="Camera"]');
+	if (report) {
+		await page.click('.settings > button');
+		await page.click('.performance summary');
+		await page.click('.performance button');
+		await page.keyboard.press('Escape');
+	}
 	return page;
 }
 
@@ -77,10 +91,54 @@ async function sample(page) {
 	});
 }
 
+// The page supplies media data. Only the test runner can see Chrome's processes.
+async function resources() {
+	const response = await fetch(server.url + '/stats', { headers: { Authorization: 'Bearer ' + METRICS_TOKEN } });
+	assert.equal(response.status, 200);
+	const serverStats = await response.json();
+	const { processInfo } = await chrome.send('SystemInfo.getProcessInfo');
+	return {
+		time: performance.now(),
+		server: serverStats,
+		cpu: processInfo.reduce((sum, p) => sum + p.cpuTime, 0),
+		pids: processInfo.map((p) => p.id),
+	};
+}
+
+function residentBytes(pids) {
+	if (process.platform === 'win32') return null;
+	try {
+		const rows = execFileSync('ps', ['-o', 'rss=', '-p', pids.join(',')], { encoding: 'utf8' });
+		return rows.trim().split(/\s+/).reduce((sum, n) => sum + Number(n) * 1024, 0);
+	} catch {
+		return null;
+	}
+}
+
+async function record(pages, label, before, passed) {
+	const after = await resources();
+	const tabs = await Promise.all(pages.map((page) => page.evaluate(() =>
+		performance.getEntriesByName('talk-performance').at(-1)?.detail)));
+	assert.ok(tabs.every((tab) => tab?.media && Date.now() - tab.time < 4000), 'Missing live performance sample');
+	const elapsed = (after.time - before.time) / 1000;
+	const cpu = (a, b) => b >= a ? Math.round((b - a) * 1000 / elapsed) / 10 : null;
+	const scenario = {
+		label, passed, tabs, server: after.server,
+		chrome_cpu_pct: cpu(before.cpu, after.cpu),
+		chrome_rss_bytes: residentBytes(after.pids),
+		node_cpu_pct: cpu(before.server.node_cpu_seconds_total, after.server.node_cpu_seconds_total),
+		worker_cpu_pct: cpu(before.server.worker_cpu_seconds_total, after.server.worker_cpu_seconds_total),
+	};
+	scenarios.push(scenario);
+	console.log(label, 'Chrome CPU %', scenario.chrome_cpu_pct, 'server Mbps', after.server.media_send_bits_per_second / 1e6);
+}
+
 async function check(pages, label, { sharing = false, muted = false } = {}) {
 	for (let attempt = 0; attempt < 8; attempt++) {
+		const start = report && await resources();
 		const before = await Promise.all(pages.map(sample));
-		await wait(2000);
+		// In report mode allow two in-app sampling intervals after a change of scene.
+		await wait(report ? 4500 : 2000);
 		const after = await Promise.all(pages.map(sample));
 		try {
 			for (const [i, page] of pages.entries()) {
@@ -100,15 +158,36 @@ async function check(pages, label, { sharing = false, muted = false } = {}) {
 				assert.equal(await page.$$eval('.share video', (els) => els.length), Number(watching));
 			}
 			console.log('Passed:', label);
-			return;
 		} catch (error) {
-			if (attempt === 7) throw error;
+			// Chrome feeds the same sound to all fake microphones. Like a participant,
+			// unmute only after the app explicitly identifies echo, then recheck the media.
+			for (const [i, page] of pages.entries()) {
+				if (!report || (muted && i === 1)) continue;
+				const recovered = await page.evaluate(() => {
+					const button = document.querySelector('.snackbar button');
+					const latest = performance.getEntriesByName('talk-performance').at(-1)?.detail;
+					if (!button || !latest?.echo_muted || latest.muted_by_peer) return false;
+					button.click();
+					return true;
+				});
+				if (recovered) {
+					console.log('Unmuted a simulated microphone after an echo warning in', label);
+					echoEvents.push({ label, tab: i });
+				}
+			}
+			if (attempt === 7) {
+				if (report) await record(pages, label, start, false);
+				throw error;
+			}
+			continue;
 		}
+		if (report) await record(pages, label, start, true);
+		return;
 	}
 }
 
 try {
-	server = await startServer({ DATA_DIR });
+	server = await startServer({ METRICS_TOKEN, DATA_DIR });
 	const pages = [];
 	for (const name of names.slice(0, count)) pages.push(await join(name));
 	const [amy, ben, cal] = pages;
@@ -122,6 +201,7 @@ try {
 	await check(pages, 'all call tabs in the background');
 	await amy.bringToFront();
 	if (await amy.evaluate(() => document.pictureInPictureEnabled)) {
+		await amy.waitForFunction(() => document.querySelector('video.float-source')?.readyState >= 2);
 		await amy.click('nav button:nth-child(4)');
 		await amy.waitForFunction(() => !!document.pictureInPictureElement);
 		await other.bringToFront();
@@ -139,7 +219,7 @@ try {
 	await check(pages, 'background sharer reconnects', { sharing: true, muted: true });
 	await server.stop();
 	await wait(1500);
-	server = await startServer({ DATA_DIR, PORT: String(server.port) });
+	server = await startServer({ METRICS_TOKEN, DATA_DIR, PORT: String(server.port) });
 	await check(pages, 'server restart with one muted mic', { sharing: true, muted: true });
 	await cal.bringToFront();
 	await cal.click('.share button:last-child');
@@ -159,4 +239,5 @@ try {
 } finally {
 	await browser.close();
 	await server?.stop();
+	if (report) writeFileSync(report, JSON.stringify({ participants: count, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
 }

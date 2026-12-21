@@ -131,7 +131,7 @@ sudo systemctl enable --now talk
 
 ## Monitoring
 
-Open **Server status** in `/admin` for current room, participant, microphone, camera and screen share counts and uptime. It refreshes with the room list every five seconds. No monitoring credentials are needed in the browser.
+Open **Server status** in `/admin` for current room, participant, microphone, camera and screen share counts, uptime, media bandwidth and memory. It refreshes with the room list every five seconds. No monitoring credentials are needed in the browser.
 
 `GET /healthz` is a public process check. To enable the two read-only monitoring endpoints, generate a separate random secret (for example with `openssl rand -hex 32`), set `METRICS_TOKEN` in the server environment and restart Talk. Use HTTPS or loopback. Keep the token out of URLs. Without configuration both endpoints return 404. Missing or invalid authorization returns 401 when enabled.
 
@@ -148,7 +148,7 @@ Open **Server status** in `/admin` for current room, participant, microphone, ca
     - targets: ["talk.example.com"]
 ```
 
-Counts are server-wide, with no names or room labels. Active rooms have at least one joined participant. Media counts exclude paused sources. Subscriptions count unpaused forwarding paths, including screen shares under video. They cannot establish that a browser decoded the stream. CPU seconds and resident memory cover Node.js only. Use container or host metrics to include the separate mediasoup worker and network traffic.
+Counts are server-wide, with no names or room labels. Active rooms have at least one joined participant. Media counts exclude paused sources. Subscriptions count unpaused forwarding paths, including screen shares under video. They cannot establish that a browser decoded the stream. Node.js and the mediasoup worker have separate cumulative CPU seconds. Memory is current RSS for Node.js and peak RSS for the worker. Media input and output are the sum of the worker’s transport bitrates, in bits per second. These readings share a one-second cache and can be absent while the worker is unavailable. Use host counters for total network traffic. Per-tab [performance measurements](architecture.md#performance-measurements) remain local.
 
 ## Updating
 

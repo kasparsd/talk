@@ -1,5 +1,6 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
+  import Performance from './Performance.svelte';
   import Settings from './Settings.svelte';
   import { untrack } from 'svelte';
   import { watchEcho } from '../lib/echo-monitor.js';
@@ -181,6 +182,7 @@
       {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
     </div>
   {/if}
+  {#if !call.mock}<Performance {call} />{/if}
   {@render extra?.()}
 {/snippet}
 

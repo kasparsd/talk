@@ -234,7 +234,11 @@ dialog > form { padding: var(--space-2); }
 /* The gear, at the end of the top bar. Its popover opens under it where the browser can place it there. */
 .settings { display: flex; justify-content: flex-end; margin-inline-start: auto; }
 .settings > button { inline-size: var(--target); padding: 0; }
-.settings .menu { text-align: start; }
+.settings .menu { text-align: start; max-block-size: calc(100dvh - 2 * var(--space-2)); overflow-y: auto; }
+.settings .menu:has(.performance[open]) { inline-size: min(21rem, 100% - 2 * var(--space-2)); }
+.performance dl { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1); }
+.performance dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.performance p, .performance dl { font-size: var(--small); }
 .settings .menu > * + * { margin-block-start: var(--space-1); }
 .settings .menu > button { display: flex; }
 .settings h2 { font-size: var(--small); margin-block: var(--space-2) 0; }

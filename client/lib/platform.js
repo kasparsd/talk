@@ -6,6 +6,9 @@ export const isIOS = () =>
 export const canFloat = () =>
   document.pictureInPictureEnabled || !!document.createElement('video').webkitSupportsPresentationMode?.('picture-in-picture');
 
+export const isFloating = () => !!document.pictureInPictureElement ||
+  [...document.querySelectorAll('video')].some((video) => video.webkitPresentationMode === 'picture-in-picture');
+
 /** Buttons that open and close a dialog by themselves: command and commandfor. */
 export const hasInvokers = () => 'commandForElement' in HTMLButtonElement.prototype;
 

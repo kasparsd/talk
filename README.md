@@ -53,6 +53,16 @@ npm run build
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
 ```
 
+### Measure a call
+
+During a real call, open **Settings → Performance → Start measuring**. Keep the call open, try a scenario, then choose **Stop measuring** and **Download JSON**. Measurements stay in that tab. Download before leaving or starting another run. See [performance measurements](docs/architecture.md#performance-measurements) for the fields and limits.
+
+To compare test runs, add `REPORT` to the browser check above. Use a new filename each time. The runner reads the same in-app measurements, queries its own isolated server and adds Chrome process measurements.
+
+```bash
+PEOPLE=8 REPORT=/tmp/talk-before.json CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
+```
+
 ## Documentation
 
 This README is the root; everything else lives in [docs/](docs/).

@@ -102,6 +102,15 @@ iPadOS and iOS may suspend a page in the background, which no page can prevent. 
 - Active speaker: mediasoup `AudioLevelObserver` per room.
 - Worst case per person with 8 cameras: about 0.5 Mbit/s up, 3.5 Mbit/s down. The server sends about 30 Mbit/s for one full room.
 
+## Performance measurements
+
+The optional **Performance** panel samples the two WebRTC transports about every two seconds, even with Settings closed. It keeps the last 1,800 samples (about an hour) in memory until the next run or leaving. Hidden tabs can sample less often. Neither the server nor other participants receive browser diagnostics. Only the latest sample is available as a `talk-performance` User Timing mark while running. The export excludes raw WebRTC reports, network addresses, identifiers, display names, room names and credentials.
+
+- `time` is Unix time in milliseconds. Each record includes connection state, participant count, successful reconnects since joining, visibility, small window, capture, mute and camera fallback state. A null `media` means the transport is unavailable or warming up after starting or reconnecting.
+- Rates use the elapsed time between WebRTC reports for each matching stream. Send and receive are RTP payload kilobits per second. Frame rates sum all streams. Camera and screen counts require decoded frames. Audio streams require received packets and audible streams require increasing audio energy. Neither guarantees speaker output.
+- Audio and video loss are packet-weighted. Concealment is the percentage of incoming audio samples the browser replaced. Jitter and round trip are the highest reported values across active audio streams and nominated connections respectively. Unavailable percentages and timing readings show as a dash. Drops, freezes and codec work in milliseconds cover the sample interval. Missing event counters contribute zero.
+- The [browser check](../README.md#measure-a-call) combines one recent sample per tab with [server measurements](deployment.md#monitoring) and process CPU during each scenario. 100% CPU means one core. Chrome RSS sums processes and can double count shared pages. It is null where process statistics are unavailable. Keep hardware, participants and scenarios consistent when comparing runs. Check the exit status because a failed run can leave a partial report. Identical simulated microphones can trigger echo protection. In report mode the runner uses the in-app echo flag to press **Unmute**, records the intervention under `echoEvents`, and repeats the media assertions. It leaves intentionally muted microphones alone.
+
 ## Safety and limits
 
 - Passwords are compared in constant time. They travel in the WebSocket `join` or `adminLogin` message, and in invite links only in the URL fragment, which browsers never send to the server. The browser removes the fragment immediately and only remembers a new join password once connected. The admin page keeps the admin password in memory only.

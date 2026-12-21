@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { snapshot } from './stats.js';
+import { mediaStats, snapshot } from './stats.js';
 
 const MEDIA_CODECS = [
 	{ kind: 'audio', mimeType: 'audio/opus', clockRate: 48000, channels: 2 },
@@ -134,9 +134,10 @@ class Room {
 
 export function createRooms({ worker, maxPeers }) {
 	const rooms = new Map();
+	const media = mediaStats(worker, rooms);
 
 	return {
-		stats: () => snapshot(rooms.values()),
+		stats: async () => ({ ...await media(), ...snapshot(rooms.values()) }),
 
 		// Names of the people in the call.
 		people: (name) => [...(rooms.get(name)?.peers ?? [])].filter((peer) => peer.joined).map((peer) => peer.name),
