@@ -429,6 +429,8 @@ nav button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"], [a
 @media (orientation: landscape) and (max-height: 30rem) {
   .bar { display: flex; flex-direction: row-reverse; align-items: flex-start; gap: var(--space-2); }
   .bar > * + * { margin-block-start: 0; }
+  .toolbar { flex: 1; min-inline-size: 0; }
+  .tiles .picture { aspect-ratio: 16 / 9; }
   .stage { flex-direction: row; min-block-size: 10rem; }
   .strip { flex: 0 1 auto; max-inline-size: 45%; flex-wrap: wrap; align-content: flex-start; }
 }
