@@ -45,23 +45,19 @@
     return () => clearTimeout(timer);
   });
 
-  // For the floating window: whoever is in the spotlight, or else anyone with a camera on.
-  const floatTrack = $derived.by(() => {
-    const seen = (peer) => peer?.video && !peer.videoPaused;
-    const peer = seen(spotlight) ? spotlight : call.peers.find(seen);
-    return peer?.video ?? null;
-  });
+  // For the floating window: whoever is in the spotlight.
+  const floatPerson = $derived(spotlight ?? call.peers[0]);
 
   // Why Float did nothing, for a few seconds.
-  let noVideo = $state(false);
-  let noVideoTimer;
+  let alone = $state(false);
+  let aloneTimer;
 
   function explainFloat() {
-    clearTimeout(noVideoTimer);
-    noVideo = true;
-    noVideoTimer = setTimeout(() => (noVideo = false), 4000);
+    clearTimeout(aloneTimer);
+    alone = true;
+    aloneTimer = setTimeout(() => (alone = false), 4000);
   }
-  $effect(() => () => clearTimeout(noVideoTimer));
+  $effect(() => () => clearTimeout(aloneTimer));
 
   function show(next) {
     view = next;
@@ -235,8 +231,8 @@
     </div>
   {/if}
   <CopyResult {copier} />
-  <p class="sr" role="status">{noVideo ? t('floatNoVideo') : ''}</p>
-  {#if noVideo}<p class="pill" aria-hidden="true">{t('floatNoVideo')}</p>{/if}
+  <p class="sr" role="status">{alone ? t('floatAlone') : ''}</p>
+  {#if alone}<p class="pill" aria-hidden="true">{t('floatAlone')}</p>{/if}
 
   {#if large}
     {@const main = sharer ? null : spotlight}
@@ -327,7 +323,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float track={floatTrack} onunavailable={explainFloat} />
+      <Float person={floatPerson} onunavailable={explainFloat} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}

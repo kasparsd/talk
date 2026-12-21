@@ -1,13 +1,31 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
+  import { faceStream } from '../lib/float-card.js';
   import { canFloat } from '../lib/platform.js';
+  import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
 
-  // The video of whoever is talking, in a window that floats over other apps (picture in picture).
-  let { track, onunavailable } = $props();
+  // Whoever is talking, in a window that floats over other apps (picture in picture): their camera,
+  // or else their face and name.
+  let { person, onunavailable } = $props();
 
   let video = $state();
   let floating = $state(false);
+
+  const camera = $derived(person?.video && !person.videoPaused ? person.video : null);
+  const card = canFloat() ? faceStream() : null;
+  const track = $derived(camera ?? (person && card ? card.track : null));
+  let face = $state();
+
+  $effect(() => {
+    if (!card || camera || !person) return;
+    const { name } = person;
+    const draw = () => card.draw(face, name);
+    draw();
+    // A canvas gives a frame only when drawn on, and the window needs them to keep coming.
+    const timer = setInterval(draw, 500);
+    return () => clearInterval(timer);
+  });
 
   $effect(() => {
     if (!video || !track) return;
@@ -45,6 +63,9 @@
   <button aria-pressed={floating} aria-disabled={unavailable || undefined} onclick={toggle}>
     <Icon name="float" />
     {t('float')}
+    {#if person && !camera}
+      <span class="float-source" bind:this={face}><Avatar name={person.name} /></span>
+    {/if}
     <video
       class="float-source"
       autoplay

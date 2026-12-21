@@ -12,6 +12,7 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 ## In scope
 
 - Voice chat in named rooms, up to 8 people each.
+- A short chime when someone comes or goes, rising or falling, so it is noticed from inside a game. No setting: the device volume is enough.
 - Two steps in: **Join room** shows and plays who is there, with the mic off; tapping **Mic** is what asks for the microphone. Until then you are visible to others as muted, so nobody listens unseen.
 - Optional camera, **off by default** (privacy, and CPU for the game).
 - Mute, camera on/off, leave.

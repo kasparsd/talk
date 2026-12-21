@@ -1,6 +1,7 @@
 import { isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
+import { chime, unlockSounds } from './sounds.js';
 
 const BACKOFF = [1000, 2000, 4000, 8000];
 const REQUEST_TIMEOUT = 10_000;
@@ -163,6 +164,7 @@ export class Call {
     this.#attempt = 0;
     this.#epoch++;
     audioSession('playback');
+    unlockSounds();
     this.#connect();
     this.#keepAwake();
   }
@@ -613,6 +615,7 @@ export class Call {
   async #notify(s, { method, data }) {
     switch (method) {
       case 'peerJoined':
+        chime('join');
         this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name)];
         break;
       case 'peerRenamed': {
@@ -621,6 +624,7 @@ export class Call {
         break;
       }
       case 'peerLeft':
+        chime('leave');
         for (const [id, entry] of s.consumers) {
           if (entry.peerId === data.id) this.#removeConsumer(s, id);
         }

@@ -1,3 +1,4 @@
+import { chime } from './sounds.js';
 // A made-up call for trying the screen with many people: /?mock=1…8. Has the public side of
 // Call that the call screen uses, but no server, microphone or camera.
 import { load } from './settings.js';
@@ -65,13 +66,14 @@ export class MockCall {
   #timer;
 
   constructor(people) {
-    for (let i = 1; i < people; i++) this.add();
+    for (let i = 1; i < people; i++) this.add(false);
     this.#talk();
     this.#timer = setInterval(() => this.#talk(), 4000);
   }
 
-  add() {
+  add(aloud = true) {
     if (this.peers.length >= MOST - 1) return;
+    if (aloud) chime('join');
     const i = this.#added++;
     this.peers.push({
       id: `peer${i}`,
@@ -86,6 +88,7 @@ export class MockCall {
 
   remove() {
     const peer = this.peers.pop();
+    if (peer) chime('leave');
     peer?.video?.stop();
     peer?.screen?.stop();
   }
