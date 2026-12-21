@@ -312,7 +312,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		};
 		const peer = new Peer((method, data) => send({ method, data }));
 		ws.peer = peer;
-		const joinTimer = setTimeout(() => ws.terminate(), JOIN_TIMEOUT);
+		const joinTimer = setTimeout(() => { rooms.recordConnectionFailure('connection_timeout_total'); ws.terminate(); }, JOIN_TIMEOUT);
 		const session = { ip, admin: false, authenticated: () => clearTimeout(joinTimer) };
 		let queue = Promise.resolve();
 		let queued = 0;
@@ -325,6 +325,8 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 				await dispatch(peer, method, data, reply, session);
 			} catch (error) {
 				if (peer.closed) return;
+				if (method === 'join') rooms.recordConnectionFailure('connection_join_failures_total');
+				if (method === 'createTransport' || method === 'connectTransport') rooms.recordConnectionFailure('connection_transport_failures_total');
 				let { code, message } = error;
 				if (!(error instanceof RequestError)) {
 					// mediasoup rejects malformed client parameters with these two.
@@ -370,6 +372,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 	server.on('upgrade', (req, socket, head) => {
 		socket.on('error', () => socket.destroy());
 		const status = req.url.split('?', 1)[0] !== '/ws' ? '404 Not Found' : originAllowed(req) ? null : '403 Forbidden';
+		if (status === '403 Forbidden') rooms.recordConnectionFailure('connection_origin_rejections_total');
 		if (status) return socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 		wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, req));
 	});

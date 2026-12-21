@@ -25,7 +25,7 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 - A safety net against echo and howling: a device that hears itself mutes its own mic and says why.
 - Shows who is talking.
 - A new room comes with a suggested name and password made of everyday words, so sharing the invite link is the easy path and nothing has to be invented.
-- Everyone without their camera on shows as a creature drawn from their name, so people are told apart at a glance.
+- Everyone without their camera on shows as an animal, robot or pixel head drawn from their name, so people are told apart at a glance.
 - Admin page, protected by the admin password: list rooms and who is in them, create and delete rooms, add and revoke join passwords, copy invite links.
 - Invite link (`/room/<name>#<password>`) that carries the room and a join password.
 - An invite link asks only for a name. A room dropdown returns to rooms this device has joined.

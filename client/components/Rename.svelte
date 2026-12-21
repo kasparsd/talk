@@ -5,7 +5,7 @@
   import { cleanName } from '../lib/settings.js';
   import Avatar from './Avatar.svelte';
 
-  // The dialog opened by pressing your own tile: your name and your creature.
+  // The dialog opened by pressing your own tile: your name and your face.
   let { call } = $props();
 
   let dialog;

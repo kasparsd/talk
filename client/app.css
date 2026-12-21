@@ -293,7 +293,7 @@ dialog > form { padding: var(--space-2); }
 .picture { display: grid; place-items: center; aspect-ratio: 4 / 3; }
 .picture video { grid-area: 1 / 1; inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; }
 .picture video.mirrored { transform: scaleX(-1); }
-/* A creature face (lib/avatar.js). Flat colours that are the same in light and dark: the dark ink sits
+/* A drawn face (lib/avatar.js). Flat colours that are the same in light and dark: the dark ink sits
    on the skin, so it reads on either page. */
 .avatar { inline-size: 4.5rem; block-size: 4.5rem; --ink: oklch(0.22 0.03 280); }
 .avatar .skin { fill: var(--skin); }
@@ -301,6 +301,8 @@ dialog > form { padding: var(--space-2); }
 .avatar .ink { fill: var(--ink); }
 .avatar .white, .avatar .tooth { fill: white; }
 .avatar .tongue { fill: oklch(0.7 0.17 10); }
+.avatar .cream { fill: oklch(0.93 0.04 85); }
+.avatar .beak { fill: oklch(0.8 0.15 80); }
 .avatar .horn { fill: oklch(0.82 0.08 80); }
 .avatar .line, .avatar .stalk { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .avatar .stalk { stroke: var(--skin); }
@@ -314,6 +316,15 @@ dialog > form { padding: var(--space-2); }
 .a7 { --skin: oklch(0.73 0.17 320); }
 .a8 { --skin: oklch(0.84 0.16 95); }
 .a9 { --skin: oklch(0.8 0.11 215); }
+.cat { --skin: oklch(0.76 0.14 65); }
+.dog { --skin: oklch(0.72 0.09 70); }
+.rabbit { --skin: oklch(0.86 0.03 300); }
+.frog { --skin: oklch(0.75 0.17 140); }
+.fox { --skin: oklch(0.68 0.18 45); }
+.panda { --skin: oklch(0.97 0.005 90); }
+.pig { --skin: oklch(0.8 0.1 10); }
+.owl { --skin: oklch(0.66 0.09 55); }
+.bear { --skin: oklch(0.6 0.08 55); }
 /* One tight line, so the picture gets the room. */
 .name { display: flex; align-items: center; gap: 0.25rem; min-inline-size: 0; padding: 0.125rem var(--space-1); font-size: 0.75rem; line-height: 1.25rem; white-space: nowrap; }
 .name .who, .share .name > span { overflow: hidden; min-inline-size: 0; text-overflow: ellipsis; }

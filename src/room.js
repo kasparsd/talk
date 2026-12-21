@@ -136,9 +136,11 @@ class Room {
 export function createRooms({ worker, maxPeers }) {
 	const rooms = new Map();
 	const media = mediaStats(worker, rooms);
+	const failures = { connection_join_failures_total: 0, connection_transport_failures_total: 0, connection_timeout_total: 0, connection_origin_rejections_total: 0 };
 
 	return {
-		stats: async () => ({ ...await media(), ...snapshot(rooms.values()) }),
+		stats: async () => ({ ...await media(), ...snapshot(rooms.values()), ...failures }),
+		recordConnectionFailure: (name) => { if (Object.hasOwn(failures, name)) failures[name]++; },
 
 		// Names of the people in the call.
 		people: (name) => [...(rooms.get(name)?.peers ?? [])].filter((peer) => peer.joined).map((peer) => peer.name),

@@ -91,7 +91,7 @@ export class Call {
   error = $state.raw(null);
   errorCode = $state('');
   name = $state('');
-  face = $state(Number(load('face')) || 0); // which of the creatures their name offers
+  face = $state(Number(load('face')) || 0); // which of the faces their name offers
   room = $state('');
   /** Whether Join call was pressed. Until then this is a listener and no permission is asked. */
   selfId = $state(null);

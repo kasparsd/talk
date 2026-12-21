@@ -1,10 +1,14 @@
 // Fixed fields only. Neither endpoint exposes room names, peer identifiers or invite data.
 export function snapshot(rooms) {
 	const cpu = process.cpuUsage();
+	const memory = process.memoryUsage();
 	const stats = {
 		uptime_seconds: Math.floor(process.uptime()),
 		node_cpu_seconds_total: (cpu.user + cpu.system) / 1e6,
-		node_resident_memory_bytes: process.memoryUsage.rss(),
+		node_resident_memory_bytes: memory.rss,
+		node_heap_used_bytes: memory.heapUsed,
+		node_heap_total_bytes: memory.heapTotal,
+		node_external_memory_bytes: memory.external,
 		active_rooms: 0,
 		participants: 0,
 		microphones: 0,

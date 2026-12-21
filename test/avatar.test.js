@@ -1,21 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COLOURS, avatar, FACES } from '../client/lib/avatar.js';
+import { COLOURS, avatar, FACES, ANIMAL_NAMES } from '../client/lib/avatar.js';
 
 test('a name always gets the same face, however its letters are composed', () => {
 	assert.deepEqual(avatar('Elīza'), avatar('Elīza'));
 	assert.deepEqual(avatar('Elīza'.normalize('NFD')), avatar('Elīza'.normalize('NFC')));
 });
 
-test('faces differ well between names, also similar ones', () => {
+test('names spread over the animals, and over many robots and pixel heads', () => {
 	const names = ['Anna', 'Anne', 'anna', 'Bob', 'Rob', 'Zane', 'Lote', 'Ģirts'];
 	for (let i = 0; i < 500; i++) names.push(`Kid ${i}`);
-	const faces = names.map((name) => avatar(name));
-	assert.ok(new Set(faces.map((face) => JSON.stringify(face))).size > names.length * 0.9);
-	assert.equal(new Set(faces.map((face) => face.colour)).size, COLOURS);
-	assert.equal(new Set(names.slice(0, 8).map((name) => JSON.stringify(avatar(name)))).size, 8);
-	for (const face of faces) {
-		for (const [kind, d] of face.shapes) assert.ok(kind && d.startsWith('M') && !/NaN|undefined/.test(d), d);
+	assert.equal(new Set(names.map((name) => avatar(name).paint)).size, ANIMAL_NAMES.length);
+	for (const face of [3, 6]) {
+		const drawn = names.map((name) => avatar(name, face));
+		assert.ok(new Set(drawn.map((each) => JSON.stringify(each))).size > 250);
+		assert.equal(new Set(drawn.map((each) => each.paint)).size, COLOURS);
+	}
+});
+
+test('the three animal choices are different animals', () => {
+	for (const name of ['Anna', 'Bob', 'Lote']) assert.equal(new Set([0, 1, 2].map((face) => avatar(name, face).paint)).size, 3);
+	for (const name of ['Anna', 'Bob', 'Lote', 'Zane', 'Kid 1', 'Kid 2', 'Kid 3', 'Kid 4']) {
+		for (const face of [0, 1, 2]) {
+			for (const level of [0, 1, 2, 3]) {
+				for (const [kind, d] of avatar(name, face, level).shapes) assert.ok(kind && d.startsWith('M') && !/NaN|undefined/.test(d), d);
+			}
+		}
 	}
 });
 
