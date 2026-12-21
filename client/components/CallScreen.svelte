@@ -52,6 +52,17 @@
     return peer?.video ?? null;
   });
 
+  // Why Float did nothing, for a few seconds.
+  let noVideo = $state(false);
+  let noVideoTimer;
+
+  function explainFloat() {
+    clearTimeout(noVideoTimer);
+    noVideo = true;
+    noVideoTimer = setTimeout(() => (noVideo = false), 4000);
+  }
+  $effect(() => () => clearTimeout(noVideoTimer));
+
   function show(next) {
     view = next;
     save('view', next);
@@ -143,6 +154,30 @@
   />
 {/snippet}
 
+<!-- What this screen adds to Settings. -->
+{#snippet settingsExtra()}
+  {#if !call.mock && notifier.state !== 'unsupported'}
+    <h2>{t('notifications')}</h2>
+    {#if notifier.state === 'install'}
+      <p>{t('addToHomeScreen')}</p>
+    {:else}
+      <button
+        aria-pressed={notifier.state === 'on'}
+        aria-busy={notifyBusy || undefined}
+        aria-disabled={notifyBusy || (call.status !== 'connected' && notifier.state !== 'blocked') || undefined}
+        onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && notifier.toggle()}
+      >
+        <Icon name={notifier.state === 'blocked' ? 'bellOff' : 'bell'} />
+        {t({ starting: 'turningOn', stopping: 'turningOff', blocked: 'notifyBlocked' }[notifier.state] ?? 'notifyMe')}
+      </button>
+    {/if}
+    <div class={notifier.problem && 'problem'} role="alert">
+      {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
+    </div>
+  {/if}
+  {@render extra?.()}
+{/snippet}
+
 <main class={['call', large ? 'speaker' : 'grid']} bind:this={screen}>
   <div class="bar">
     <div class="toolbar">
@@ -169,24 +204,9 @@
           </button>
         {/each}
       </div>
-      <Settings {extra} />
+      <Settings extra={settingsExtra} />
     </div>
-    <header class="row">
-      <h1 class="sr" tabindex="-1" {@attach focus}>{call.room}</h1>
-      {#if !call.mock && notifier.state !== 'unsupported' && notifier.state !== 'install'}
-        <button
-          aria-pressed={notifier.state === 'on'}
-          aria-busy={notifyBusy || undefined}
-          aria-disabled={notifyBusy || (call.status !== 'connected' && notifier.state !== 'blocked') || undefined}
-          onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && notifier.toggle()}
-        >
-          <Icon name={notifier.state === 'blocked' ? 'bellOff' : 'bell'} />
-          {t(
-            { starting: 'turningOn', stopping: 'turningOff', blocked: 'notifyBlocked' }[notifier.state] ?? 'notifyMe',
-          )}
-        </button>
-      {/if}
-    </header>
+    <h1 class="sr" tabindex="-1" {@attach focus}>{call.room}</h1>
   </div>
   <Rename {call} />
   {#if notifier.state === 'install' && !call.mock && !installSeen}
@@ -195,10 +215,6 @@
       <button onclick={dismissInstall}>{t('understood')}</button>
     </div>
   {/if}
-  <div class={notifier.problem && 'problem'} role="alert">
-    {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
-  </div>
-
   <p class="notice" role="status">{notice ? t(notice) : ''}</p>
   <p class="notice" role="status">
     {#if call.micProblem}<strong>{t('listeningOnly')}</strong>{t(call.micProblem)}{/if}
@@ -219,6 +235,8 @@
     </div>
   {/if}
   <CopyResult {copier} />
+  <p class="sr" role="status">{noVideo ? t('floatNoVideo') : ''}</p>
+  {#if noVideo}<p class="pill" aria-hidden="true">{t('floatNoVideo')}</p>{/if}
 
   {#if large}
     {@const main = sharer ? null : spotlight}
@@ -309,7 +327,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float track={floatTrack} />
+      <Float track={floatTrack} onunavailable={explainFloat} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}

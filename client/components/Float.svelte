@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte';
 
   // The video of whoever is talking, in a window that floats over other apps (picture in picture).
-  let { track } = $props();
+  let { track, onunavailable } = $props();
 
   let video = $state();
   let floating = $state(false);
@@ -24,8 +24,12 @@
     return () => element.removeEventListener('webkitpresentationmodechanged', changed);
   };
 
+  // With nothing to show the button stays, looks disabled and says why when pressed.
+  const unavailable = $derived(!track && !floating);
+
   // Has to be called straight from the press: browsers allow it only then.
   function toggle() {
+    if (unavailable) return onunavailable();
     const failed = (error) => console.warn(error);
     if (video.webkitSetPresentationMode) {
       video.webkitSetPresentationMode(floating ? 'inline' : 'picture-in-picture');
@@ -37,8 +41,8 @@
   }
 </script>
 
-{#if canFloat() && (track || floating)}
-  <button aria-pressed={floating} onclick={toggle}>
+{#if canFloat()}
+  <button aria-pressed={floating} aria-disabled={unavailable || undefined} onclick={toggle}>
     <Icon name="float" />
     {t('float')}
     <video
