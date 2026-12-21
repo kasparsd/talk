@@ -5,7 +5,7 @@
 export const COLOURS = 10;
 export const FACES = 9; // how many each name has to choose from: three of each kind, in this order
 
-const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+export const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const both = (draw) => draw(1) + draw(-1);
 // x mirrored around the middle
 const x = (side, value) => 32 - side * (32 - value);
@@ -15,7 +15,7 @@ const eyes = (points, r, pupil) => [
   ['ink', points.map(([cx, cy]) => circle(cx, cy + 0.5, pupil)).join('')],
 ];
 
-const box = (x, y, w, h, r = 0) =>
+export const box = (x, y, w, h, r = 0) =>
   r
     ? `M${x + r} ${y}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - 2 * r}q0 ${r} ${-r} ${r}h${2 * r - w}q${-r} 0 ${-r} ${-r}v${2 * r - h}q0 ${-r} ${r} ${-r}Z`
     : `M${x} ${y}h${w}v${h}h${-w}Z`;
@@ -54,7 +54,7 @@ const PIXEL_MOUTHS = [
   block(3, 5, 2, 2),
 ];
 
-const oval = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
+export const oval = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
 
 // Talking, at loudness 1 to 3, each kind in its own manner. These take the place of the resting mouth.
 // a sound meter, whose screen grows with it
@@ -223,11 +223,16 @@ function mix(h) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+// pick(trait, count): one number below count per trait, each drawn from the same text.
+export function picker(text) {
+  const seed = hash(text);
+  return (trait, count) => mix((seed + Math.imul(trait, 0x9e3779b9)) >>> 0) % count;
+}
+
 export function avatar(name, face = 0, level = 0) {
   // Keyboards differ in how they compose letters like ē, so compare them in one form.
   // Names cannot hold a line break, so no name can pass for another one's second face.
-  const seed = hash(name.normalize('NFC') + (face ? `\n${face}` : ''));
-  const pick = (trait, count) => mix((seed + Math.imul(trait, 0x9e3779b9)) >>> 0) % count;
+  const pick = picker(name.normalize('NFC') + (face ? `\n${face}` : ''));
   const choice = face % FACES;
   if (choice < 3) {
     // The name picks where to start, so the three choices are three different animals.

@@ -75,7 +75,7 @@ Environment variables, optionally from `.env`.
 
 Only the admin, who knows `ADMIN_PASSWORD`, can list, create and delete rooms. Each room has any number of labelled join passwords, for example one per household, so one can be revoked without changing the others. A room with no passwords cannot be joined.
 
-Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on every change. Join passwords are stored **readable** on purpose: they are invite codes the admin needs to copy again, and they only open a call. The admin password is never stored. A damaged file stops the server at startup instead of being overwritten.
+Rooms are stored in `DATA_DIR/rooms.json` (mode `0600`), written atomically on every change. Join passwords are stored **readable** on purpose: they are invite codes the admin needs to copy again, and they only open a call. The admin password is never stored. Each room also keeps `lastActive`, the time someone last joined or left it, so the admin page can say when it was last used; a failed write of that is logged and never stops a call. A damaged file stops the server at startup instead of being overwritten.
 
 ## Screen sharing, views and background
 

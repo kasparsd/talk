@@ -152,6 +152,19 @@ describe('administration', () => {
 		}
 	});
 
+	test('a room remembers when someone was last in it', async () => {
+		const [family] = await create(admin, 'hall');
+		assert.equal(room((await admin.ok('adminRooms')).rooms, 'hall').lastActive, null);
+		const before = Date.now();
+		const ann = await join(server, 'hall', 'Ann', family.password);
+		const joined = room((await admin.ok('adminRooms')).rooms, 'hall').lastActive;
+		assert.ok(joined >= before);
+		ann.close();
+		await ann.closed;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.ok(room((await admin.ok('adminRooms')).rooms, 'hall').lastActive >= joined);
+	});
+
 	test('revoking a password removes only the people who used it', async () => {
 		const [family, smiths] = await create(admin, 'den', 'Smiths');
 		const [other] = await create(admin, 'other');

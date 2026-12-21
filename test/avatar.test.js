@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { roomIcon } from '../client/lib/room-icon.js';
 import { COLOURS, avatar, FACES, ANIMAL_NAMES } from '../client/lib/avatar.js';
 
 test('a name always gets the same face, however its letters are composed', () => {
@@ -44,4 +45,12 @@ test('talking changes only the mouth', () => {
 		assert.deepEqual(avatar('Anna', face, 4).shapes[0], rest.shapes[0]);
 		for (const drawn of shapes) assert.doesNotMatch(drawn, /NaN|undefined/);
 	}
+});
+
+test('a room always gets the same shape, however its letters are composed, and rooms differ', () => {
+	assert.deepEqual(roomIcon('ēka'), roomIcon('ēka'));
+	assert.deepEqual(roomIcon('ēka'.normalize('NFD')), roomIcon('ēka'.normalize('NFC')));
+	const names = ['test', 'ēka', 'maja', 'klase', 'Anna', 'room 1', 'room 2', 'room 3', 'room 4', 'room 5'];
+	assert.ok(new Set(names.map((name) => JSON.stringify(roomIcon(name)))).size >= 9);
+	for (const name of names) for (const [kind, d] of roomIcon(name).shapes) assert.ok(kind && d.startsWith('M') && !/NaN|undefined/.test(d), d);
 });

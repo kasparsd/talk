@@ -12,11 +12,12 @@
   import Float from './Float.svelte';
   import Icon from './Icon.svelte';
   import Rename from './Rename.svelte';
+  import RoomIcon from './RoomIcon.svelte';
   import ShareTile from './ShareTile.svelte';
   import Tile from './Tile.svelte';
 
-  // `extra` is what a mock call adds to Settings; it has no Notify me.
-  let { call, onanother, extra } = $props();
+  // `extra` is what a mock call adds to Settings; it has no notifications.
+  let { call, onanother, onswitch, extra } = $props();
 
   const HOLD = 2000; // how long someone has to talk before the spotlight moves to them
   const VIEWS = ['grid', 'speaker'];
@@ -61,6 +62,16 @@
   }
   $effect(() => () => clearTimeout(aloneTimer));
 
+  // Who just came or went, for a few seconds. Only the latest shows.
+  let peerNote = $state('');
+  $effect(() => {
+    const event = call.peerEvent;
+    if (!event) return;
+    peerNote = t(event.key, event.name);
+    const timer = setTimeout(() => (peerNote = ''), 3000);
+    return () => clearTimeout(timer);
+  });
+
   function show(next) {
     view = next;
     save('view', next);
@@ -73,12 +84,24 @@
     const room = event.currentTarget.value;
     event.currentTarget.value = call.room; // for coming back to this page
     const known = others.find((other) => other.room === room);
-    if (known) location.assign(inviteLink(known.room, known.password));
+    if (known && onswitch) onswitch(known);
+    else if (known) location.assign(inviteLink(known.room, known.password));
     else onanother();
   }
 
   let screen;
   const copier = new Copier();
+
+  // Invite shows the link in the page, the same notice an empty room shows, until closed.
+  let inviting = $state(false);
+  let inviteButton = $state();
+  const empty = $derived((call.status === 'connected' || call.mock) && !call.peers.length);
+  const selectAll = (event) => event.currentTarget.select();
+
+  function closeInvite() {
+    inviting = false;
+    inviteButton?.focus();
+  }
   const notifier = new Notifier(untrack(() => call));
 
   // Tells the server again each time the room is (re)connected.
@@ -172,26 +195,44 @@
 
 <!-- What this screen adds to Settings. -->
 {#snippet settingsExtra()}
+  <!-- How the call is laid out: changed now and then, so it waits in here rather than in the top bar. -->
+  <h2>{t('view')}</h2>
+  <div class="choices" role="group" aria-label={t('view')}>
+    {#each VIEWS as name (name)}
+      <button aria-pressed={view === name} onclick={() => show(name)}><Icon {name} /> {t(name)}</button>
+    {/each}
+  </div>
   {#if !call.mock && notifier.state !== 'unsupported'}
     <h2>{t('notifications')}</h2>
     {#if notifier.state === 'install'}
       <p>{t('addToHomeScreen')}</p>
     {:else}
+      <!-- Said before the button, so the reason it cannot be pressed comes first. -->
+      <div class={(notifier.problem || notifier.state === 'blocked') && 'problem'} role="alert">
+        {#if notifier.state === 'blocked'}
+          <strong>{t('notificationsBlocked')[0]}</strong>{t('notificationsBlocked')[1]}
+        {:else if notifier.problem}
+          <strong>{t('noNotifications')}</strong>{t(notifier.problem)}
+        {/if}
+      </div>
       <button
         aria-pressed={notifier.state === 'on'}
         aria-busy={notifyBusy || undefined}
-        aria-disabled={notifyBusy || (call.status !== 'connected' && notifier.state !== 'blocked') || undefined}
+        disabled={notifier.state === 'blocked'}
+        aria-disabled={notifyBusy || call.status !== 'connected' || undefined}
         onclick={(event) => event.currentTarget.ariaDisabled !== 'true' && notifier.toggle()}
       >
         <Icon name={notifier.state === 'blocked' ? 'bellOff' : 'bell'} />
-        {t({ starting: 'turningOn', stopping: 'turningOff', blocked: 'notifyBlocked' }[notifier.state] ?? 'notifyMe')}
+        {t({ starting: 'turningOn', stopping: 'turningOff', on: 'notificationsOn' }[notifier.state] ?? 'enableNotifications')}
       </button>
     {/if}
-    <div class={notifier.problem && 'problem'} role="alert">
-      {#if notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
-    </div>
   {/if}
-  {#if !call.mock}<Performance {call} />{/if}
+  {#if !call.mock}
+    <!-- For whoever runs the server: the admin page, with this room's card open once logged in. -->
+    <h2>{t('room')}</h2>
+    <button onclick={() => location.assign(`/admin#${encodeURIComponent(call.room)}`)}>{t('manageRoom')}</button>
+    <Performance {call} />
+  {/if}
   {@render extra?.()}
 {/snippet}
 
@@ -199,7 +240,7 @@
   <div class="bar">
     <div class="toolbar">
       <label class="rooms" title={call.room}>
-        <Icon name="room" />
+        <RoomIcon room={call.room} />
         <span class="sr">{t('room')}</span>
         <span class="picker">
           <select value={call.room} onchange={switchRoom}>
@@ -211,16 +252,9 @@
           </select>
         </span>
       </label>
-      <button class="invite" aria-label={t('invite')} title={t('invite')} onclick={() => copier.copy(inviteLink(call.room, call.password))}>
+      <button class="invite" bind:this={inviteButton} aria-label={t('invite')} title={t('invite')} aria-expanded={inviting || empty} aria-controls="invite" onclick={() => (inviting = true)}>
         <Icon name="invite" />
       </button>
-      <div class="views" role="group" aria-label={t('view')}>
-        {#each VIEWS as name (name)}
-          <button aria-label={t(name)} title={t(name)} aria-pressed={view === name} onclick={() => show(name)}>
-            <Icon {name} />
-          </button>
-        {/each}
-      </div>
       <Settings extra={settingsExtra} />
     </div>
     <h1 class="sr" tabindex="-1" {@attach focus}>{call.room}</h1>
@@ -257,7 +291,27 @@
       <button onclick={playAll}>{t('tapToHear')}</button>
     </div>
   {/if}
+  <div id="invite">
+    {#if empty || inviting}
+      <div class="notice">
+        <p>{t('inviteText')}</p>
+        <div class="row">
+          {#if inviting}
+            <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} {@attach focus} />
+          {:else}
+            <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} />
+          {/if}
+          <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>{t('copyLink')}</button>
+        </div>
+        {#if inviting}
+          <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
+        {/if}
+      </div>
+    {/if}
+  </div>
   <CopyResult {copier} />
+  <p class="sr" role="status">{peerNote}</p>
+  {#if peerNote}<p class="pill" aria-hidden="true">{peerNote}</p>{/if}
   <p class="sr" role="status">{alone ? t('floatAlone') : ''}</p>
   {#if alone}<p class="pill" aria-hidden="true">{t('floatAlone')}</p>{/if}
 

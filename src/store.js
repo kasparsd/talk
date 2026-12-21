@@ -70,10 +70,13 @@ function parse(text) {
 		if (!ok) throw new Error('unexpected content');
 	};
 	const rooms = new Map();
+	const active = new Map();
 	const data = JSON.parse(text);
 	check(Array.isArray(data?.rooms) && data.rooms.length <= MAX_ROOMS);
-	for (const { name, passwords } of data.rooms) {
+	for (const { name, passwords, lastActive } of data.rooms) {
 		check(roomName(name) === name && !rooms.has(name));
+		check(lastActive === undefined || Number.isSafeInteger(lastActive));
+		if (lastActive !== undefined) active.set(name, lastActive);
 		check(Array.isArray(passwords) && passwords.length <= MAX_PASSWORDS);
 		const ids = new Set();
 		rooms.set(
@@ -86,7 +89,7 @@ function parse(text) {
 			}),
 		);
 	}
-	return rooms;
+	return { rooms, active };
 }
 
 function load(path) {
@@ -94,7 +97,7 @@ function load(path) {
 	try {
 		text = readFileSync(path, 'utf8');
 	} catch (error) {
-		if (error.code === 'ENOENT') return new Map();
+		if (error.code === 'ENOENT') return { rooms: new Map(), active: new Map() };
 		throw error;
 	}
 	try {
@@ -124,12 +127,14 @@ export function createStore(dir) {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	accessSync(dir, constants.W_OK);
 	const path = join(dir, 'rooms.json');
-	let rooms = load(path);
+	let { rooms, active } = load(path);
 
-	function save(next) {
-		const data = { rooms: [...next].map(([name, passwords]) => ({ name, passwords })) };
+	// active: when someone was last in each room, in milliseconds since 1970.
+	function save(next, nextActive = active) {
+		const data = { rooms: [...next].map(([name, passwords]) => ({ name, lastActive: nextActive.get(name), passwords })) };
 		writePrivateJson(path, data);
 		rooms = next;
+		active = nextActive;
 	}
 
 	function passwordsOf(name) {
@@ -139,7 +144,13 @@ export function createStore(dir) {
 	}
 
 	return {
-		list: () => [...rooms].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, passwords]) => ({ name, passwords })),
+		list: () =>
+			[...rooms].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, passwords]) => ({ name, passwords, lastActive: active.get(name) ?? null })),
+
+		// Someone joined or left: the room was in use just now. A room deleted meanwhile is left alone.
+		markActive(name, now = Date.now()) {
+			if (rooms.has(name)) save(rooms, new Map(active).set(name, now));
+		},
 
 		// The id of the matching password, or undefined. Always does the same amount of work,
 		// so timing does not tell whether the room exists or how many passwords it has.
@@ -176,7 +187,9 @@ export function createStore(dir) {
 			passwordsOf(name);
 			const next = new Map(rooms);
 			next.delete(name);
-			save(next);
+			const nextActive = new Map(active);
+			nextActive.delete(name);
+			save(next, nextActive);
 		},
 
 		addPassword(value, label, password) {

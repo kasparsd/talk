@@ -1,4 +1,4 @@
-// "Notify me": Web Push when someone enters a room, chosen per room on this device. The browser
+// Notifications: Web Push when someone enters a room, chosen per room on this device. The browser
 // has one push subscription for the whole site, so turning a room off never cancels it.
 import { isIOS } from './platform.js';
 import { load, save } from './settings.js';
@@ -48,6 +48,16 @@ export class Notifier {
     this.#key = `notify.${call.room}`;
     if (!supported()) this.state = needsInstall() ? 'install' : 'unsupported';
     else if (Notification.permission === 'denied') this.state = 'blocked';
+    // Allowing them in the browser's settings while the page is open makes the button work again.
+    navigator.permissions?.query({ name: 'notifications' }).then(
+      (status) => {
+        status.onchange = () => {
+          if (status.state === 'denied') this.state = 'blocked';
+          else if (this.state === 'blocked') this.state = 'off';
+        };
+      },
+      () => {},
+    );
   }
 
   /** Call when the room is connected. Never asks for permission. */
@@ -69,7 +79,6 @@ export class Notifier {
       const permission = ask ? await Notification.requestPermission() : Notification.permission;
       if (permission !== 'granted') {
         this.state = permission === 'denied' ? 'blocked' : 'off';
-        if (ask && permission === 'denied') this.problem = 'allowNotifications';
         return;
       }
       const { endpoint, keys } = (await subscribeBrowser(this.#call.pushKey)).toJSON();

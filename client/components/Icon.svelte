@@ -11,7 +11,6 @@
     edit: ['', 'M4 20h4L19 9l-4-4L4 16ZM13 7l4 4'],
     grid: ['M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z', ''],
     speaker: ['M4 4h16v10H4Z', 'M4 19h3M10.5 19h3M17 19h3'],
-    room: ['M6 21V4h12v17M3 21h18M14.5 12.5h.01'],
     screen: ['M3 4h18v12H3Z', 'M8 20h8M12 16v4'],
     settings: [
       'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
@@ -19,6 +18,7 @@
     ],
     float: ['M12 12h7v5h-7Z', 'M21 9V4H3v15h6'],
     leave: ['', 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4'],
+    close: ['', 'M6 6l12 12M18 6 6 18'],
   };
 
   let { name } = $props();

@@ -56,6 +56,7 @@ export class MockCall {
   echoMuted = false;
   mutedBy = $state('');
   peers = $state([]);
+  peerEvent = $state.raw(null);
   speakerId = $state(null);
   micOn = $state(true);
   camOn = $state(false);
@@ -76,6 +77,7 @@ export class MockCall {
     if (this.peers.length >= MOST - 1) return;
     if (aloud) chime('join');
     const i = this.#added++;
+    if (aloud) this.peerEvent = { key: 'peerJoined', name: NAMES[i % NAMES.length] };
     this.peers.push({
       id: `peer${i}`,
       name: NAMES[i % NAMES.length],
@@ -91,6 +93,7 @@ export class MockCall {
   remove() {
     const peer = this.peers.pop();
     if (peer) chime('leave');
+    if (peer) this.peerEvent = { key: 'peerLeft', name: peer.name };
     peer?.video?.stop();
     peer?.screen?.stop();
   }

@@ -34,6 +34,8 @@ export function cleanName(value, max = 20) {
 
 /** The key under which a room's join password is remembered. */
 export const passwordKey = (room) => `password.${room}`;
+// The name last used in that room: people go by different names in different rooms.
+export const nameKey = (room) => `name.${room}`;
 
 function roomNames() {
   try {
@@ -58,7 +60,7 @@ export function forgetRoom(room) {
   save('rooms', JSON.stringify(roomNames().filter((name) => name !== room)));
 }
 
-function decode(text) {
+export function decode(text) {
   try {
     return decodeURIComponent(text);
   } catch {

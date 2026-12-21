@@ -111,7 +111,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			try {
 				await room.ready;
 			} catch (error) {
-				rooms.leave(peer);
+				leave(peer);
 				throw error;
 			}
 			if (peer.closed) return;
@@ -120,6 +120,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			session.authenticated();
 			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey });
 			peer.joined = true;
+			markActive(slug);
 			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face }, peer);
 			// Not awaited: a slow push service must not hold up this socket.
 			if (rejoin !== true) push.notify(slug, peer.name, new Set([...room.peers].map((other) => other.pushEndpoint)));
@@ -239,8 +240,24 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 	const adminRooms = async (reply) => reply({
 		stats: await rooms.stats(),
-		rooms: store.list().map(({ name, passwords }) => ({ name, people: rooms.people(name), passwords })),
+		rooms: store.list().map(({ name, passwords, lastActive }) => ({ name, people: rooms.people(name), lastActive, passwords })),
 	});
+
+	// Only a write to disk: a failure must not stop anyone joining or leaving.
+	function markActive(name) {
+		try {
+			store.markActive(name);
+		} catch (error) {
+			warn('Could not save room activity', { error: error.code ?? error.name });
+		}
+	}
+
+	// Leaving a call counts as the room's last use.
+	function leave(peer) {
+		const name = peer.joined && peer.room?.name;
+		rooms.leave(peer);
+		if (name) markActive(name);
+	}
 
 	// Removes everyone whose password no longer exists. Marking the peer closed
 	// makes requests still in flight drop whatever they were creating.
@@ -249,7 +266,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			const { peer } = ws;
 			if (!peer.room || store.has(peer.room.name, peer.passwordId)) continue;
 			peer.closed = true;
-			rooms.leave(peer);
+			leave(peer);
 			ws.close(REVOKED, 'access revoked');
 		}
 		push.prune(store.has);
@@ -365,7 +382,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		ws.on('close', () => {
 			clearTimeout(joinTimer);
 			peer.closed = true;
-			rooms.leave(peer);
+			leave(peer);
 		});
 	}
 

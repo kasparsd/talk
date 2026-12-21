@@ -54,6 +54,8 @@ const JOIN_ERRORS = {
   locked_out: { field: 'password', key: 'lockedOut' },
   room_full: { field: 'room', key: 'roomFull' },
   bad_request: { field: 'name', key: 'badJoin' },
+  // Not from the server: a password that worked in this call no longer does, so it was removed.
+  removed: { field: 'password', key: 'removedJoin' },
 };
 
 /** The key of the message for a microphone ('mic') or camera ('cam') that did not start. */
@@ -97,6 +99,8 @@ export class Call {
   selfId = $state(null);
   peers = $state([]);
   speakerId = $state(null);
+  /** The latest arrival or departure: { key: 'peerJoined' | 'peerLeft', name }, for a short status. */
+  peerEvent = $state.raw(null);
   micOn = $state(false); // until Mic is pressed, which is what asks for the microphone
   hasMic = $state(false);
   micBusy = $state(false);
@@ -167,8 +171,8 @@ export class Call {
     return this.#request(this.#session, method, data);
   }
 
-  /** Opens the room, listening only. */
-  join({ name, room, password }) {
+  /** Opens the room, listening only. `rejoin`: coming back to a call this tab was in, so nobody is notified again. */
+  join({ name, room, password, rejoin = false }) {
     if (this.status !== 'idle') return;
     this.name = name;
     this.room = room;
@@ -182,7 +186,8 @@ export class Call {
     this.mutedBy = this.screenProblem = this.shareStoppedBy = '';
     this.#echoAfter = 0;
     this.reconnects = 0;
-    this.#joinedOnce = this.#entered = false;
+    this.#joinedOnce = false;
+    this.#entered = rejoin;
     this.#attempt = 0;
     this.#epoch++;
     audioSession('playback');
@@ -738,6 +743,7 @@ export class Call {
     switch (method) {
       case 'peerJoined':
         chime('join');
+        this.peerEvent = { key: 'peerJoined', name: data.name };
         this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name, data.face)];
         break;
       case 'peerRenamed': {
@@ -747,6 +753,7 @@ export class Call {
       }
       case 'peerLeft':
         chime('leave');
+        this.peerEvent = { key: 'peerLeft', name: this.peers.find((p) => p.id === data.id)?.name ?? '' };
         for (const [id, entry] of s.consumers) {
           if (entry.peerId === data.id) this.#removeConsumer(s, id);
         }
@@ -833,9 +840,10 @@ export class Call {
     console.warn(error);
     const fatal = error.code === 'bad_password' || (!this.#joinedOnce && Object.hasOwn(JOIN_ERRORS, error.code));
     if (!fatal) return this.#retry(s);
+    const code = error.code === 'bad_password' && this.#joinedOnce ? 'removed' : error.code;
     this.leave();
-    this.error = JOIN_ERRORS[error.code];
-    this.errorCode = error.code;
+    this.error = JOIN_ERRORS[code];
+    this.errorCode = code;
   }
 
   #retry(s, delay) {

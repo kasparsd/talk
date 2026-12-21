@@ -1,15 +1,10 @@
-/** A form field that comes filled with a suggestion. What a person typed is never replaced. */
+/** A form field that can hold a suggestion, put there only when asked for. */
 export class Suggested {
   value = $state('');
   #offered = $state('');
 
-  /** Empty, or still the suggestion. */
-  get replaceable() {
-    return !this.value || this.value === this.#offered;
-  }
-
-  offer(next) {
-    if (!this.replaceable) return;
+  /** Replaces even what was typed: the press asked for it. */
+  replace(next) {
     this.value = this.#offered = next;
   }
 

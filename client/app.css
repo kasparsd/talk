@@ -36,16 +36,19 @@ main {
   padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--space-2), env(safe-area-inset-right))
     var(--space-3) max(var(--space-2), env(safe-area-inset-left));
 }
-:where(h1, p, ul) { margin: 0; }
+:where(h1, h2, h3, h4, p, ul) { margin: 0; }
 :where(main, form, details, .problem, .notice) > * + * { margin-block-start: var(--space-2); }
-:where(h1) + * { margin-block-start: var(--space-1); }
-h1, label, strong { font-size: inherit; font-weight: 600; }
+:where(h1) + * { margin-block-start: var(--space-2); }
+label, strong, h4 { font-size: inherit; font-weight: 600; }
+/* Three steps: the page's title, a section in it, and labels (with h4) inside a section. */
+h1 { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+h2, h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
 strong { display: block; }
 :focus-visible { outline: var(--focus); outline-offset: 2px; }
 h1:focus { outline: none; } /* focused only so that screen readers start at the top of the call */
 
 label { display: block; }
-input, button, select {
+input, button, select, a.button {
   font: inherit;
   min-block-size: var(--target);
   padding: var(--space-1) var(--space-2);
@@ -54,7 +57,7 @@ input, button, select {
   color: CanvasText;
 }
 input { display: block; inline-size: 100%; background: Canvas; }
-label + input { margin-block-start: var(--space-1); }
+label + :is(input, .inset) { margin-block-start: var(--space-1); }
 ::placeholder { color: var(--quiet); }
 [aria-invalid="true"] { border-color: var(--danger); }
 
@@ -68,6 +71,9 @@ button {
   cursor: pointer;
 }
 :where(main, form, details, .problem, .notice) > button { display: flex; inline-size: 100%; }
+/* A link that looks like a button: it goes somewhere instead of doing something. */
+a.button { justify-content: center; background: var(--fill); text-decoration: none; }
+.group > a.button { display: flex; }
 .destructive { color: var(--danger); font-weight: 600; }
 .primary { border-color: transparent; background: var(--accent); color: Canvas; font-weight: 600; }
 /* On (accent) and off-and-noticeable (danger: no mic) are the same look in two tones. */
@@ -79,6 +85,7 @@ button:is([aria-pressed="true"], .off) {
   color: var(--tone);
   font-weight: 600;
 }
+button:disabled { color: var(--quiet); }
 /* A button that is off or working does not react. A working one keeps its look, even if aria-disabled. */
 @media (hover: hover) {
   button:hover:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) { border-color: CanvasText; }
@@ -106,7 +113,8 @@ a { display: inline-flex; align-items: center; min-block-size: var(--target); co
 .quiet a { color: var(--quiet); }
 .link { border-color: transparent; background: none; color: var(--quiet); text-decoration: underline; }
 
-/* Admin: one details per room. A .row and a .list item are a line of text with its buttons. */
+/* Admin: one card per room. Its summary is the header and the .body sits under it. A .row and a .list item
+   are a line of text with its buttons. The create form is a card of its own, apart from the rooms. */
 summary {
   min-block-size: var(--target);
   padding: var(--space-1) var(--space-2);
@@ -121,6 +129,45 @@ summary {
 summary:active { background: var(--fill-pressed); }
 summary strong { display: inline; }
 summary span { display: block; color: var(--quiet); font-size: var(--small); }
+/* A small button inside a field, like a paste or Show button: a half space from the field's edges, with its
+   corners less that inset. The field leaves room for it. */
+.inset { --inset: calc(var(--space-1) / 2); position: relative; }
+.inset input { inline-size: 100%; padding-inline-end: 5.5rem; }
+.inset button {
+  position: absolute;
+  inset-block: var(--inset);
+  inset-inline-end: var(--inset);
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding-inline: var(--space-1);
+  border-radius: calc(var(--radius) - var(--inset));
+}
+/* A room card's body: its passwords, then the room itself, each under a small heading and apart. */
+.group > * + * { margin-block-start: var(--space-2); }
+.group + .group { margin-block-start: var(--space-3); padding-block-start: var(--space-2); border-block-start: var(--rule); }
+.group > button { display: flex; inline-size: 100%; }
+.add { padding: var(--space-2); border: var(--rule); border-radius: var(--radius); }
+/* Server status: labels on the left, figures lined up on the right. */
+.status { margin-block-start: var(--space-3); }
+.status h2 { margin-block-end: var(--space-1); }
+.stats { display: grid; grid-template-columns: 1fr auto; margin: 0; }
+.stats :is(dt, dd) { margin: 0; padding-block: var(--space-1); border-block-end: var(--rule); }
+.stats dt { color: var(--quiet); }
+.stats dd { text-align: end; font-variant-numeric: tabular-nums; }
+.stats :is(dt, dd):nth-last-child(-n + 2) { border-block-end: 0; }
+.card, .create { border: var(--rule); border-radius: var(--radius); }
+.create { padding: var(--space-2); margin-block-end: var(--space-3); }
+.card { overflow: clip; } /* the header's fill follows the card's corners */
+.card > summary { border: 0; border-radius: 0; }
+.card[open] > summary { border-block-end: var(--rule); }
+.card > summary:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+  .card:has(> summary:hover) { border-color: CanvasText; }
+  .card > summary:hover { border-color: inherit; }
+}
+.card > .body { margin: 0; padding: var(--space-2); }
+.body > * + * { margin-block-start: var(--space-2); }
+.body > button { display: flex; inline-size: 100%; }
 .list { padding: 0; list-style: none; }
 .list > * + * { margin-block-start: var(--space-2); }
 .list li, .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
@@ -128,7 +175,7 @@ summary span { display: block; color: var(--quiet); font-size: var(--small); }
 
 /* Messages. A problem has a danger outline, a lasting notice an accent outline and an "i". */
 .problem, .notice { padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--radius); }
-label + input + .problem { margin-block-start: var(--space-1); }
+label + :is(input, .inset) + .problem { margin-block-start: var(--space-1); }
 .problem strong { color: var(--danger); }
 .notice { position: relative; border-color: var(--accent); padding-inline-start: calc(2 * var(--space-2) + 1.25rem); }
 .notice::before {
@@ -240,27 +287,27 @@ dialog > form { padding: var(--space-2); }
 .performance dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .performance p, .performance dl { font-size: var(--small); }
 .settings .menu > * + * { margin-block-start: var(--space-1); }
-.settings .menu > button { display: flex; }
+.settings .menu > :is(button, a.button) { display: flex; }
+.choices button { padding-inline: var(--space-1); white-space: nowrap; }
+.choices button .icon { flex: none; }
 .settings h2 { font-size: var(--small); margin-block: var(--space-2) 0; }
 .settings h2:first-child { margin-block-start: 0; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
 @supports (position-area: bottom span-left) {
   .settings .menu { position-area: bottom span-left; margin: var(--space-1) 0 0; }
 }
-.views button { inline-size: var(--target); padding-inline: 0; }
 /* A door icon beside the dropdown, so the box holds only the room's name. */
 .rooms {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  flex: 1 1 0;
+  gap: var(--space-1);
+  flex: 0 1 auto; /* as wide as the longest choice, never more than the cap */
   min-inline-size: 0;
-  max-inline-size: 14rem;
+  max-inline-size: 13rem;
 }
-.rooms .icon { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
 .picker { display: flex; flex: 1; min-inline-size: 0; position: relative; }
 /* Our own chevron: the browser's sits against the edge and cannot be moved. */
-.rooms select { flex: 1; inline-size: 0; font-weight: 600; text-overflow: ellipsis; appearance: none; padding-block: 0; padding-inline: var(--space-1) 2rem; background: var(--fill); cursor: pointer; }
+.rooms select { flex: 1 1 auto; inline-size: auto; min-inline-size: 0; font-weight: 600; text-overflow: ellipsis; appearance: none; padding-block: 0; padding-inline: var(--space-1) 2rem; background: var(--fill); cursor: pointer; }
 .picker::after {
   content: "";
   position: absolute;
@@ -273,13 +320,9 @@ dialog > form { padding: var(--space-2); }
   rotate: 45deg;
   pointer-events: none;
 }
-.views { display: flex; }
-/* One control with two choices, joined so the top bar has room. */
-.views button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
-.views button:last-child { margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
-.views button[aria-pressed="true"] { position: relative; }
 .toolbar > .invite { padding-inline: 0; }
-.toolbar { display: flex; justify-content: space-between; gap: var(--space-1); }
+/* The room and its invite at the start, the gear at the end. */
+.toolbar { display: flex; gap: var(--space-1); }
 .bar > * + * { margin-block-start: var(--space-2); }
 .tiles {
   display: grid;
@@ -313,6 +356,33 @@ dialog > form { padding: var(--space-2); }
 .avatar .horn { fill: oklch(0.82 0.08 80); }
 .avatar .line, .avatar .stalk { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .avatar .stalk { stroke: var(--skin); }
+/* A room's shape (lib/room-icon.js) is a small face-sized picture: beside the call's room picker, in an admin card's header, above the join form's name. */
+.rooms .room-icon { flex: none; inline-size: 2.5rem; block-size: 2.5rem; }
+/* In the header the icon leads the name, with who is inside on a line under both. */
+.card > summary { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-1); align-items: center; }
+.room > summary { grid-template-columns: auto 1fr auto; }
+.room > summary :is(strong, span) { grid-column: 2; }
+.room > summary::after { grid-row: 1 / span 2; }
+/* The grid hides the list marker, so a chevron at the end says the card opens; it turns down when open. */
+.card > summary::after {
+  content: "";
+  grid-column: -2;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: var(--space-1);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+}
+.card[open] > summary::after { rotate: 45deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .card > summary::after { transition: rotate 0.15s; }
+}
+.room > summary .room-icon { grid-row: span 2; inline-size: 2.5rem; block-size: 2.5rem; }
+.room > summary span:empty { display: none; }
+.room > summary .live { color: var(--accent); }
+.room > summary strong:has(+ span:empty) { grid-row: span 2; }
+form > .room-icon { justify-self: start; }
 .a0 { --skin: oklch(0.72 0.13 240); }
 .a1 { --skin: oklch(0.75 0.16 60); }
 .a2 { --skin: oklch(0.74 0.14 355); }
@@ -419,8 +489,15 @@ nav {
   border-radius: var(--radius);
   background: var(--fill-pressed);
 }
+/* The admin page's snack bar: over the page at the bottom, in the column's width. */
+.floating { position: fixed; inset-block-end: var(--space-2); inset-inline: var(--space-2); max-inline-size: 32rem; margin-inline: auto; }
+.floating .snackbar { box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.4); }
 .snackbar p { display: flex; flex: 1; flex-direction: column; margin: 0; }
 .snackbar button { flex: none; background: Canvas; font-weight: 600; }
+/* Closes a notice: in its top corner, out of the text's way. */
+.notice > .close { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); inline-size: var(--target); margin: 0; padding: 0; background: none; border-color: transparent; }
+.notice:has(> .close) > p { padding-inline-end: var(--target); }
+.snackbar .close { padding: 0; background: none; border-color: transparent; }
 nav button { position: relative; flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
 nav .icon { inline-size: 2rem; block-size: 2rem; }
 /* Has to be on the page and playing to float, but is not for looking at. */
@@ -462,4 +539,9 @@ nav button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"], [a
   .tiles .picture { aspect-ratio: 16 / 9; }
   .stage { flex-direction: row; min-block-size: 10rem; }
   .strip { flex: 0 1 auto; max-inline-size: 45%; flex-wrap: wrap; align-content: flex-start; }
+}
+
+/* Links that stand in for the browser's own Back, which an installed app does not have. */
+@media not (display-mode: standalone) {
+  .installed-only { display: none; }
 }
