@@ -57,15 +57,21 @@ const PIXEL_MOUTHS = [
 const oval = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
 
 // Talking, at loudness 1 to 3, each kind in its own manner. These take the place of the resting mouth.
-// a sound meter
-const robotTalk = (level) => [
-  ['ink', box(19, 43, 26, 12, 3)],
-  ['tooth', [0.55, 0.85, 1, 0.75, 0.5].map((part, i) => {
-    const height = Math.max(1.5, level * 3 * part);
-    return box(21.5 + i * 4.6, 49 - height / 2, 2.6, height);
-  }).join('')],
+// a sound meter, whose screen grows with it
+const robotTalk = (level) => {
+  const [width, height, tall] = [[24, 9, 3], [26, 12, 7], [30, 15, 11], [36, 20, 17]][level - 1];
+  const middle = 49 - (level > 3 ? 2 : 0);
+  return [
+    ['ink', box(32 - width / 2, middle - height / 2, width, height, 3)],
+    ['tooth', [0.55, 0.85, 1, 0.75, 0.5].map((part, i) => {
+      const bar = Math.max(1.5, tall * part);
+      return box(32 - width / 2 + 2.5 + i * ((width - 7.6) / 4), middle - bar / 2, 2.6, bar);
+    }).join('')],
+  ];
+};
+const pixelTalk = (level) => [
+  ['ink', [box(28, 44, 8, 8), box(24, 44, 16, 12), box(16, 40, 32, 16), box(12, 40, 40, 24)][level - 1]],
 ];
-const pixelTalk = (level) => [['ink', [box(28, 44, 8, 12), box(24, 44, 16, 12), box(16, 40, 32, 16)][level - 1]]];
 
 function pixel(pick, level) {
   const eye = pick(3, 2) ? 3 : 4; // the row the eyes are on
@@ -95,13 +101,20 @@ const beads = (y = 33, gap = 9, r = 3.2) => [
   ['white', circle(33 - gap, y - 1, 1) + circle(33 + gap, y - 1, 1)],
 ];
 
-// The resting mouth under a nose at height y, then three openings.
+// Openings grow faster than the loudness steps, so a shout looks like one. Index 0 is the resting mouth.
+const LEVELS = [1, 2, 3, 4];
+
+// The resting mouth under a nose at height y, then the openings.
 const muzzle = (y, rest = `M25 ${y}q3.5 4 7 0q3.5 4 7 0`) => [
   [['line', rest]],
-  ...[1, 2, 3].map((level) => [
-    ['ink', oval(32, y + 1.5, 3 + level * 1.6, 1 + level * 1.9)],
-    ...(level > 1 ? [['tongue', oval(32, y + 1.5 + level * 1.2, 2 + level, level * 0.8)]] : []),
-  ]),
+  ...LEVELS.map((level) => {
+    const [rx, ry] = [[4.5, 2.5], [6.5, 4.5], [9.5, 7.5], [14, 11.5]][level - 1];
+    const middle = Math.min(y + ry / 2, 63 - ry); // a wide one moves up to stay in the picture
+    return [
+      ['ink', oval(32, middle, rx, ry)],
+      ...(level > 1 ? [['tongue', oval(32, middle + ry * 0.55, rx * 0.65, ry * 0.35)]] : []),
+    ];
+  }),
 ];
 
 const ANIMALS = {
@@ -137,10 +150,14 @@ const ANIMALS = {
     ],
     mouths: [
       [['line', 'M13 42q19 13 38 0']],
-      ...[1, 2, 3].map((level) => [
-        ['ink', `M13 42Q32 ${44 + level * 2} 51 42Q48 ${46 + level * 5} 32 ${47 + level * 5}T13 42Z`],
-        ['tongue', oval(32, 46 + level * 2.6, 6 + level, 1.5 + level * 0.8)],
-      ]),
+      ...LEVELS.map((level) => {
+        const deep = [4, 9, 14, 20][level - 1];
+        const side = level > 3 ? 8 : 13;
+        return [
+          ['ink', `M${side} 42Q32 ${44 + level} ${64 - side} 42Q${64 - side} ${42 + deep} 32 ${43 + deep}T${side} 42Z`],
+          ['tongue', oval(32, 41 + deep * 0.75, 4 + level * 2, deep * 0.18)],
+        ];
+      }),
     ],
   },
   fox: {
@@ -173,10 +190,13 @@ const ANIMALS = {
     ],
     mouths: [
       [['beak', 'M27 40h10l-5 8Z']],
-      ...[1, 2, 3].map((level) => [
-        ['ink', `M28 40h8l-4 ${6 + level * 4}Z`],
-        ['beak', `M27 39h10l-5 6ZM29 ${45 + level * 3}h6l-3 4Z`],
-      ]),
+      ...LEVELS.map((level) => {
+        const gap = [3, 7, 11, 16][level - 1];
+        return [
+          ['ink', `M28 40h8l-4 ${6 + gap}Z`],
+          ['beak', `M27 39h10l-5 6ZM29 ${42 + gap}h6l-3 4Z`],
+        ];
+      }),
     ],
   },
   bear: {

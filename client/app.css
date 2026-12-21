@@ -301,6 +301,13 @@ dialog > form { padding: var(--space-2); }
 .avatar .ink { fill: var(--ink); }
 .avatar .white, .avatar .tooth { fill: white; }
 .avatar .tongue { fill: oklch(0.7 0.17 10); }
+/* Screaming: the whole head shakes for as long as the shout lasts. */
+.avatar.shout { animation: shout 0.16s linear infinite; }
+@keyframes shout {
+  25% { transform: translate(-4%, 1%) rotate(-7deg) scale(1.08); }
+  75% { transform: translate(4%, -1%) rotate(7deg) scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) { .avatar.shout { animation: none; } }
 .avatar .cream { fill: oklch(0.93 0.04 85); }
 .avatar .beak { fill: oklch(0.8 0.15 80); }
 .avatar .horn { fill: oklch(0.82 0.08 80); }

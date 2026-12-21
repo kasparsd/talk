@@ -126,7 +126,7 @@ export class MockCall {
 
   watchLevels() {
     const timer = setInterval(() => {
-      for (const peer of this.peers) peer.level = peer.id === this.speakerId ? Math.floor(Math.random() * 4) : 0;
+      for (const peer of this.peers) peer.level = peer.id === this.speakerId ? Math.floor(Math.random() * 5) : 0;
     }, 150);
     return () => clearInterval(timer);
   }

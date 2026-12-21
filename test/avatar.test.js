@@ -22,7 +22,7 @@ test('the three animal choices are different animals', () => {
 	for (const name of ['Anna', 'Bob', 'Lote']) assert.equal(new Set([0, 1, 2].map((face) => avatar(name, face).paint)).size, 3);
 	for (const name of ['Anna', 'Bob', 'Lote', 'Zane', 'Kid 1', 'Kid 2', 'Kid 3', 'Kid 4']) {
 		for (const face of [0, 1, 2]) {
-			for (const level of [0, 1, 2, 3]) {
+			for (const level of [0, 1, 2, 3, 4]) {
 				for (const [kind, d] of avatar(name, face, level).shapes) assert.ok(kind && d.startsWith('M') && !/NaN|undefined/.test(d), d);
 			}
 		}
@@ -39,9 +39,9 @@ test('each pick is a different face of its own kind', () => {
 test('talking changes only the mouth', () => {
 	for (let face = 0; face < FACES; face++) {
 		const rest = avatar('Anna', face);
-		const shapes = [1, 2, 3].map((level) => JSON.stringify(avatar('Anna', face, level).shapes));
-		assert.equal(new Set([JSON.stringify(rest.shapes), ...shapes]).size, 4, `face ${face}`);
-		assert.deepEqual(avatar('Anna', face, 3).shapes[0], rest.shapes[0]);
+		const shapes = [1, 2, 3, 4].map((level) => JSON.stringify(avatar('Anna', face, level).shapes));
+		assert.equal(new Set([JSON.stringify(rest.shapes), ...shapes]).size, 5, `face ${face}`);
+		assert.deepEqual(avatar('Anna', face, 4).shapes[0], rest.shapes[0]);
 		for (const drawn of shapes) assert.doesNotMatch(drawn, /NaN|undefined/);
 	}
 });
