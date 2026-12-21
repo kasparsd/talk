@@ -77,7 +77,7 @@
 
     {#if full}
       <label for="room">{t('room')}</label>
-      <input id="room" bind:value={fields.room} oninput={onroom} {@attach focusIfRevealed} maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="minecraft" required aria-invalid={invalid('room')} aria-describedby={describedBy('room')} />
+      <input id="room" bind:value={fields.room} oninput={onroom} {@attach focusIfRevealed} maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-invalid={invalid('room')} aria-describedby={describedBy('room')} />
       {@render card('room')}
 
       <label for="password">{t('password')}</label>

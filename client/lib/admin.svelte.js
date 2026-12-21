@@ -50,10 +50,10 @@ export class Admin {
     this.#drop();
   }
 
-  /** Every administration method answers with the new list of rooms. */
+  /** Answers with the response data. All methods but `suggest` bring the new list of rooms. */
   async request(method, data = {}) {
     if (!this.online) throw new Error('Not connected');
-    await this.#send(method, data);
+    return this.#send(method, data);
   }
 
   /** Connects and logs in. */
@@ -102,8 +102,8 @@ export class Admin {
     this.#pending.delete(message.id);
     clearTimeout(pending.timer);
     if (message.ok) {
-      this.rooms = message.data.rooms;
-      pending.resolve();
+      if (message.data.rooms) this.rooms = message.data.rooms;
+      pending.resolve(message.data);
     } else {
       pending.reject(Object.assign(new Error(message.error?.message), { code: message.error?.code }));
     }

@@ -1,15 +1,12 @@
 <script>
   import { t } from '../lib/i18n.svelte.js';
   import { invoke } from '../lib/platform.js';
+  import Avatar from './Avatar.svelte';
   import Icon from './Icon.svelte';
 
   let { name, self = false, muted, video, speaking, onmute } = $props();
 
   const menu = $props.id();
-
-  // A colour that stays the same for a name, on every device.
-  const color = $derived([...name].reduce((sum, c) => sum + c.codePointAt(0), 0) % 8);
-  const initial = $derived([...name][0]?.toUpperCase() ?? '?');
 
   // Cards keep names short. The full one is in the tooltip and for screen readers.
   const LONGEST = 16;
@@ -28,7 +25,7 @@
     {#if video}
       <video class={{ mirrored: self }} autoplay playsinline muted {@attach show(video)}></video>
     {:else}
-      <span class={['initial', `c${color}`]} aria-hidden="true">{initial}</span>
+      <Avatar {name} />
     {/if}
   </div>
   <p class="name" title={name}>

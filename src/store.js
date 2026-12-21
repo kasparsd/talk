@@ -48,9 +48,18 @@ function passwordText(value) {
 	return password;
 }
 
+// Three different words: a repeat reads like a typo.
 function generatePassword() {
-	const word = () => WORDS[randomInt(WORDS.length)];
-	return `${word()}-${word()}-${word()}-${randomInt(10, 100)}`;
+	const words = new Set();
+	while (words.size < 3) words.add(WORDS[randomInt(WORDS.length)]);
+	return `${[...words].join('-')}-${randomInt(10, 100)}`;
+}
+
+// Two different words, so a room name can be read out and typed.
+function generateRoomName() {
+	const first = randomInt(WORDS.length);
+	const second = (first + 1 + randomInt(WORDS.length - 1)) % WORDS.length;
+	return `${WORDS[first]}-${WORDS[second]}`;
 }
 
 const newEntry = (label, password = generatePassword()) => ({ id: randomUUID(), label, password });
@@ -147,11 +156,19 @@ export function createStore(dir) {
 
 		has: (name, passwordId) => Boolean(rooms.get(name)?.some(({ id }) => id === passwordId)),
 
-		createRoom(value) {
+		// A free room name and a password to start a new room with.
+		suggest() {
+			let room = generateRoomName();
+			while (rooms.has(room)) room = generateRoomName();
+			return { room, password: generatePassword() };
+		},
+
+		createRoom(value, password) {
 			const name = roomName(value);
 			if (rooms.has(name)) throw new RequestError('exists', 'That room already exists');
 			if (rooms.size >= MAX_ROOMS) throw new RequestError('limit', 'Too many rooms');
-			save(new Map(rooms).set(name, [newEntry('Family')]));
+			const entry = newEntry('Family', password === undefined ? undefined : passwordText(password));
+			save(new Map(rooms).set(name, [entry]));
 		},
 
 		deleteRoom(value) {

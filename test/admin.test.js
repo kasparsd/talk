@@ -36,7 +36,7 @@ describe('administration', () => {
 
 	test('admin methods need a login, and a socket is never both', async () => {
 		const stranger = await connect(server);
-		for (const method of ['adminRooms', 'createRoom', 'deleteRoom', 'addPassword', 'removePassword']) {
+		for (const method of ['adminRooms', 'suggest', 'createRoom', 'deleteRoom', 'addPassword', 'removePassword']) {
 			assert.equal(await stranger.code(method, { room: 'sneaky', label: 'x' }), 'not_joined', method);
 		}
 		const [{ password }] = await create(admin, 'both');
@@ -120,6 +120,27 @@ describe('administration', () => {
 
 		for (const { name } of (await admin.ok('adminRooms')).rooms) await admin.ok('deleteRoom', { room: name });
 		assert.deepEqual((await admin.ok('adminRooms')).rooms, []);
+	});
+
+	test('suggestions can be used as they are, and createRoom takes a password', async () => {
+		const { room: name, password } = await admin.ok('suggest');
+		assert.match(name, /^[a-z]+-[a-z]+$/);
+		assert.ok(name.length <= 32);
+		assert.match(password, /^[a-z]+-[a-z]+-[a-z]+-\d\d$/);
+		assert.equal(room((await admin.ok('adminRooms')).rooms, name), undefined);
+
+		const { rooms } = await admin.ok('createRoom', { room: name, password });
+		assert.deepEqual(room(rooms, name).passwords.map((entry) => [entry.label, entry.password]), [['Family', password]]);
+		assert.notEqual((await admin.ok('suggest')).room, name);
+
+		const custom = await admin.ok('createRoom', { room: 'custom', password: ' Purple-Hippo ' });
+		assert.equal(room(custom.rooms, 'custom').passwords[0].password, 'purple-hippo');
+		for (const bad of ['short', 'a'.repeat(65), null, 7]) {
+			assert.equal(await admin.code('createRoom', { room: 'refused', password: bad }), 'bad_request', String(bad));
+		}
+		assert.equal(room((await admin.ok('adminRooms')).rooms, 'refused'), undefined);
+		await admin.ok('deleteRoom', { room: name });
+		await admin.ok('deleteRoom', { room: 'custom' });
 	});
 
 	test('a room without passwords cannot be joined', async () => {

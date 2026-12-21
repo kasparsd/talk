@@ -241,8 +241,11 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 		adminRooms(data, reply) {
 			reply(adminRooms());
 		},
-		createRoom({ room }, reply) {
-			store.createRoom(room);
+		suggest(data, reply) {
+			reply(store.suggest());
+		},
+		createRoom({ room, password }, reply) {
+			store.createRoom(room, password);
 			reply(adminRooms());
 		},
 		deleteRoom({ room }, reply) {

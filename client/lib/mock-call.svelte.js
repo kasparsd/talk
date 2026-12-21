@@ -78,7 +78,7 @@ export class MockCall {
       name: NAMES[i % NAMES.length],
       muted: i % 3 === 2,
       audio: null,
-      video: i % 2 === 0 ? camera((i * 67) % 360) : null,
+      video: i % 4 === 0 ? camera((i * 67) % 360) : null,
       videoPaused: false,
       screen: null,
     });

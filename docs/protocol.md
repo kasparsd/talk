@@ -101,7 +101,8 @@ A client whose capture is still running produces it again after a reconnect. Its
 |---|---|---|
 | `adminLogin` | `{ password }` | `{ rooms }` |
 | `adminRooms` | `{}` | `{ rooms }` |
-| `createRoom` | `{ room }` | `{ rooms }` |
+| `suggest` | `{}` | `{ room, password }` |
+| `createRoom` | `{ room, password? }` | `{ rooms }` |
 | `deleteRoom` | `{ room }` | `{ rooms }` |
 | `addPassword` | `{ room, label, password? }` | `{ rooms }` |
 | `removePassword` | `{ room, passwordId }` | `{ rooms }` |
@@ -112,7 +113,8 @@ rooms: [{ name, people: ["Anna"], passwords: [{ id, label, password }] }]
 
 - Rooms are sorted by name. `people` are those in the call now; the admin page polls `adminRooms` every 5 s.
 - `adminLogin` takes the password exactly as typed. A wrong one answers `bad_password`; `locked_out` after 5. Both close the socket. Every other method here answers `not_joined` before it.
-- `createRoom` also makes a first password labelled `Family`. An existing name answers `exists`.
+- `suggest` offers values for a new room: a name of two words that no room has, and a password as the server generates them. Nothing is stored or reserved. The admin page also fills the add-password row with that `password`.
+- `createRoom` also makes a first password labelled `Family`, from `password` if given (same rules as `addPassword`). An existing name answers `exists`.
 - `label`: trimmed, 1–30 characters, no control characters.
 - `password` in `addPassword`: trimmed, lowercased, 8–64 characters, no control characters. Omitted: the server generates one as `word-word-word-NN`. A password already on that room answers `exists`.
 - At most 50 rooms and 20 passwords per room; beyond that `limit`. Unknown room or id answers `bad_request`.

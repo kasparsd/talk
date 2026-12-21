@@ -2,9 +2,11 @@
   import { t } from '../lib/i18n.svelte.js';
   import { Copier } from '../lib/copier.svelte.js';
   import { cleanName, inviteLink } from '../lib/settings.js';
+  import { Suggested } from '../lib/suggested.svelte.js';
+  import { untrack } from 'svelte';
   import CopyResult from './CopyResult.svelte';
 
-  let { admin, room, ondelete } = $props();
+  let { admin, room, fresh = false, ondelete } = $props();
 
   // Message keys by error code.
   const ADD_ERRORS = { label: 'noLabel', short: 'shortPassword', exists: 'usedPassword', limit: 'tooManyPasswords' };
@@ -13,7 +15,7 @@
   const id = $props.id();
 
   let label = $state('');
-  let password = $state('');
+  const password = new Suggested();
   let addError = $state('');
   let failed = $state(false); // a removal or deletion did not happen
   let busy = $state(''); // 'add', 'remove' or 'delete'
@@ -31,14 +33,16 @@
     event.preventDefault();
     if (busy) return;
     const data = { room: room.name, label: cleanName(label, 30) };
-    const own = password.trim();
+    const own = password.value.trim();
     addError = !data.label ? 'label' : own && own.length < 8 ? 'short' : '';
     if (!addError) {
       if (own) data.password = own;
       busy = 'add';
       try {
         await admin.request('addPassword', data);
-        label = password = '';
+        label = '';
+        password.clear();
+        suggest();
       } catch (error) {
         addError = error.code ?? 'offline';
       } finally {
@@ -47,6 +51,22 @@
     }
     (addError && addField === 'password' ? passwordInput : labelInput)?.focus();
   }
+
+  async function suggest() {
+    try {
+      password.offer((await admin.request('suggest')).password);
+    } catch {
+      // empty is fine: the server then makes one
+    }
+  }
+
+  // A room that was just made opens at its Copy link.
+  const reveal = (details) =>
+    untrack(() => {
+      if (!fresh) return;
+      details.open = true;
+      details.querySelector('button').focus();
+    });
 
   function ask(what) {
     failed = false;
@@ -88,7 +108,7 @@
   <button class="destructive" aria-busy={running || undefined} onclick={() => confirm(action)}>{running ? busyText : verb}</button>
 {/snippet}
 
-<details>
+<details {@attach reveal} ontoggle={(e) => e.currentTarget.open && !password.value && suggest()}>
   <summary bind:this={summary}><strong>{room.name}</strong> <span>{room.people.join(', ')}</span></summary>
 
   <ul class="list">
@@ -122,8 +142,10 @@
     <label for="{id}-password">{t('password')}</label>
     <input
       id="{id}-password"
-      bind:value={password}
+      bind:value={password.value}
       bind:this={passwordInput}
+      onfocus={password.select}
+      onmouseup={password.hold}
       maxlength="64"
       autocomplete="off"
       autocapitalize="none"
