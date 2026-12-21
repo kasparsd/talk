@@ -224,6 +224,13 @@ dialog {
 .menu > button { inline-size: 100%; margin-block-start: var(--space-2); }
 .menu::backdrop, dialog::backdrop { background: color-mix(in srgb, black 50%, transparent); }
 dialog > form { padding: var(--space-2); }
+/* Nine faces to pick from, a kind to a row. The radio covers its face, unseen, so presses and keys work as usual. */
+.faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-1); min-inline-size: 0; margin-inline: 0; padding: 0; border: 0; }
+.faces label { position: relative; display: grid; place-items: center; min-block-size: 3.75rem; border: var(--rule); border-radius: var(--radius); }
+.faces input { position: absolute; inset: 0; min-block-size: 0; margin: 0; opacity: 0; cursor: pointer; }
+.faces .avatar { inline-size: 3rem; block-size: 3rem; }
+.faces label:has(:checked) { border-color: var(--accent); outline: 2px solid var(--accent); }
+.faces label:has(:focus-visible) { outline: var(--focus); outline-offset: 2px; }
 /* The gear, at the end of the top bar. Its popover opens under it where the browser can place it there. */
 .settings { display: flex; justify-content: flex-end; margin-inline-start: auto; }
 .settings > button { inline-size: var(--target); padding: 0; }
@@ -395,7 +402,7 @@ nav {
 nav button { position: relative; flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
 nav .icon { inline-size: 2rem; block-size: 2rem; }
 /* Has to be on the page and playing to float, but is not for looking at. */
-.float-source { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 2px; block-size: 2px; opacity: 0; pointer-events: none; }
+.float-source { overflow: hidden; position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 2px; block-size: 2px; opacity: 0; pointer-events: none; }
 /* Four do not fit across a narrow screen. */
 @media (max-width: 34rem) {
   nav:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }

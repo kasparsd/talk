@@ -81,7 +81,7 @@ A client whose capture is still running produces it again after a reconnect. Its
 
 ## Renaming
 
-`rename` `{ name }` → `{ name }`. Needs a joined socket; `name` is validated and normalised as in `join`, and the response carries the stored value. Everyone else in the room gets the notification `peerRenamed` `{ peerId, name }`. Renaming notifies no absent device.
+`rename` `{ name, face }` → `{ name, face }`. `face` (0 to 8, default 0) is which of the faces drawn from the name the person picked; `join` takes it too, and `peers` and `peerJoined` carry it. Needs a joined socket; `name` is validated and normalised as in `join`, and the response carries the stored value. Everyone else in the room gets the notification `peerRenamed` `{ peerId, name, face }`. Renaming notifies no absent device.
 
 ## Notifications for absent people
 

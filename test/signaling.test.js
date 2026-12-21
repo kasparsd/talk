@@ -21,8 +21,8 @@ describe('signaling', () => {
 		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'audio/opus'));
 		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'video/VP8'));
 		const bob = await join(server, 'hall', 'Bob');
-		assert.deepEqual(bob.peers, [{ id: ann.peerId, name: 'Ann' }]);
-		assert.deepEqual(await ann.next('peerJoined'), { id: bob.peerId, name: 'Bob' });
+		assert.deepEqual(bob.peers, [{ id: ann.peerId, name: 'Ann', face: 0 }]);
+		assert.deepEqual(await ann.next('peerJoined'), { id: bob.peerId, name: 'Bob', face: 0 });
 		await bob.close();
 		assert.deepEqual(await ann.next('peerLeft'), { id: bob.peerId });
 		await ann.close();
@@ -37,8 +37,11 @@ describe('signaling', () => {
 		for (const data of [{}, { name: 7 }, { name: '  ' }, { name: 'a'.repeat(21) }, { name: 'a\u0007b' }]) {
 			assert.equal(await ann.code('rename', data), 'bad_request', JSON.stringify(data));
 		}
-		assert.deepEqual(await ann.ok('rename', { name: ' Anna ' }), { name: 'Anna' });
-		assert.deepEqual(await bob.next('peerRenamed'), { peerId: ann.peerId, name: 'Anna' });
+		assert.deepEqual(await ann.ok('rename', { name: ' Anna ' }), { name: 'Anna', face: 0 });
+		assert.deepEqual(await bob.next('peerRenamed'), { peerId: ann.peerId, name: 'Anna', face: 0 });
+		assert.equal(await ann.code('rename', { name: 'Anna', face: 9 }), 'bad_request');
+		assert.deepEqual(await ann.ok('rename', { name: 'Anna', face: 8 }), { name: 'Anna', face: 8 });
+		assert.deepEqual(await bob.next('peerRenamed'), { peerId: ann.peerId, name: 'Anna', face: 8 });
 		assert.deepEqual(bob.notifications, []);
 		const cat = await join(server, 'names', 'Cat');
 		assert.equal(cat.peers[0].name, 'Anna');

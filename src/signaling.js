@@ -32,6 +32,12 @@ function originAllowed(req) {
 }
 
 // Locks an address out for a while after repeated wrong passwords.
+// Which of the nine faces drawn from their name a person picked.
+function personFace(value = 0) {
+	if (!Number.isInteger(value) || value < 0 || value > 8) throw invalid('Invalid face');
+	return value;
+}
+
 function createLockout() {
 	const failures = new Map(); // ip → { count, expires }
 
@@ -87,15 +93,17 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 	// Each handler calls reply() itself, so it controls what is sent before and after the response.
 	const handlers = {
-		async join(peer, { password, room: requested, name, rejoin, pushEndpoint }, reply, session) {
+		async join(peer, { password, room: requested, name, face, rejoin, pushEndpoint }, reply, session) {
 			if (peer.room || session.admin) throw invalid('Already joined');
 			if (typeof password !== 'string') throw invalid();
 			const slug = roomName(requested);
 			const displayName = personName(name);
+			const picked = personFace(face);
 			// No await between the check and enter(), so revoke() cannot miss this peer.
 			const passwordId = joinLockout.attempt(session.ip, () => store.match(slug, password));
 
 			peer.name = displayName;
+			peer.face = picked;
 			peer.pushEndpoint = typeof pushEndpoint === 'string' ? pushEndpoint : null;
 			const room = rooms.enter(peer, slug);
 			peer.passwordId = passwordId;
@@ -107,19 +115,21 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			}
 			if (peer.closed) return;
 
-			const others = [...room.peers].filter((other) => other.joined).map(({ id, name }) => ({ id, name }));
+			const others = [...room.peers].filter((other) => other.joined).map(({ id, name, face }) => ({ id, name, face }));
 			session.authenticated();
 			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey });
 			peer.joined = true;
-			room.broadcast('peerJoined', { id: peer.id, name: peer.name }, peer);
+			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face }, peer);
 			// Not awaited: a slow push service must not hold up this socket.
 			if (rejoin !== true) push.notify(slug, peer.name, new Set([...room.peers].map((other) => other.pushEndpoint)));
 		},
 
-		async rename(peer, { name }, reply) {
-			peer.name = personName(name);
-			peer.room.broadcast('peerRenamed', { peerId: peer.id, name: peer.name }, peer);
-			reply({ name: peer.name });
+		async rename(peer, { name, face }, reply) {
+			// Both checked before either is stored.
+			[peer.name, peer.face] = [personName(name), personFace(face)];
+			const profile = { name: peer.name, face: peer.face };
+			peer.room.broadcast('peerRenamed', { peerId: peer.id, ...profile }, peer);
+			reply(profile);
 		},
 
 		// Anyone may silence anyone in their room; only the person themselves can unmute.

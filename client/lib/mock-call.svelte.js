@@ -52,6 +52,7 @@ export class MockCall {
   shareStoppedBy = '';
 
   name = $state(load('name') || 'Anna');
+  face = $state(0);
   echoMuted = false;
   mutedBy = $state('');
   peers = $state([]);
@@ -127,8 +128,9 @@ export class MockCall {
     if (peer) peer.muted = true;
   }
 
-  async rename(name) {
+  async rename(name, face) {
     this.name = name;
+    this.face = face;
   }
 
   fakeMute() {

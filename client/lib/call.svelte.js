@@ -2,6 +2,7 @@ import { audioLossDetector } from './loss.js';
 import { isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
 import { currentSubscription } from './notifier.svelte.js';
+import { load } from './settings.js';
 import { chime, unlockSounds } from './sounds.js';
 
 const BACKOFF = [1000, 2000, 4000, 8000];
@@ -88,6 +89,7 @@ export class Call {
   error = $state.raw(null);
   errorCode = $state('');
   name = $state('');
+  face = $state(Number(load('face')) || 0); // which of the creatures their name offers
   room = $state('');
   /** Whether Join call was pressed. Until then this is a listener and no permission is asked. */
   selfId = $state(null);
@@ -185,8 +187,8 @@ export class Call {
   }
 
   /** Rejects when the server has not taken the new name. Reconnects use it from then on. */
-  async rename(name) {
-    ({ name: this.name } = await this.request('rename', { name }));
+  async rename(name, face) {
+    ({ name: this.name, face: this.face } = await this.request('rename', { name, face }));
   }
 
   leave() {
@@ -562,6 +564,7 @@ export class Call {
       password: this.#password,
       room: this.room,
       name: this.name,
+      face: this.face,
       rejoin: this.#entered,
       pushEndpoint,
     });
@@ -569,7 +572,7 @@ export class Call {
     this.#pushKey = joined.pushKey;
     // Assigned before any further await so that later peerJoined/peerLeft apply on top.
     this.selfId = joined.peerId;
-    this.peers = joined.peers.map(({ id, name }) => this.#newPeer(id, name));
+    this.peers = joined.peers.map(({ id, name, face }) => this.#newPeer(id, name, face));
 
     const device = new Device();
     await device.load({ routerRtpCapabilities: joined.routerRtpCapabilities });
@@ -678,11 +681,11 @@ export class Call {
     switch (method) {
       case 'peerJoined':
         chime('join');
-        this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name)];
+        this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name, data.face)];
         break;
       case 'peerRenamed': {
         const peer = this.peers.find((p) => p.id === data.peerId);
-        if (peer) peer.name = data.name;
+        if (peer) ({ name: peer.name, face: peer.face } = data);
         break;
       }
       case 'peerLeft':
@@ -741,9 +744,9 @@ export class Call {
     }
   }
 
-  #newPeer(id, name) {
+  #newPeer(id, name, face) {
     // muted until a microphone shows up: someone without one is only listening
-    return { id, name, muted: true, audio: null, video: null, videoPaused: false, screen: null };
+    return { id, name, face, muted: true, audio: null, video: null, videoPaused: false, screen: null };
   }
 
   #removeConsumer(s, consumerId) {

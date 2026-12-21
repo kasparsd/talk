@@ -33,6 +33,7 @@
   $effect(() => {
     if (call.status === 'connected') {
       save('room', call.room);
+      save('face', call.face);
       save(passwordKey(call.room), call.password);
       rememberRoom(call.room);
       history.replaceState(history.state, '', `/room/${call.room}`);

@@ -141,6 +141,7 @@
 {#snippet selfTile()}
   <Tile
     name={call.name}
+    face={call.face}
     self
     muted={!call.micOn || !call.hasMic}
     video={call.camTrack}
@@ -151,6 +152,7 @@
 {#snippet peerTile(peer)}
   <Tile
     name={peer.name}
+    face={peer.face}
     muted={peer.muted}
     video={call.camerasPaused || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COLOURS, avatar } from '../client/lib/avatar.js';
+import { COLOURS, avatar, FACES } from '../client/lib/avatar.js';
 
 test('a name always gets the same face, however its letters are composed', () => {
 	assert.deepEqual(avatar('Elīza'), avatar('Elīza'));
@@ -17,4 +17,11 @@ test('faces differ well between names, also similar ones', () => {
 	for (const face of faces) {
 		for (const [kind, d] of face.shapes) assert.ok(kind && d.startsWith('M') && !/NaN|undefined/.test(d), d);
 	}
+});
+
+test('each pick is a different face of its own kind', () => {
+	const faces = Array.from({ length: FACES }, (_, face) => JSON.stringify(avatar('Anna', face).shapes));
+	assert.equal(new Set(faces).size, FACES);
+	assert.deepEqual(avatar('Anna'), avatar('Anna', 0));
+	for (const face of faces) assert.doesNotMatch(face, /NaN|undefined/);
 });

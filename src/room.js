@@ -16,6 +16,7 @@ export class RequestError extends Error {
 export class Peer {
 	id = randomUUID();
 	name = '';
+	face = 0;
 	room = null;
 	passwordId = null; // what let them in
 	pushEndpoint = null; // their device, if it takes notifications

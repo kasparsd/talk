@@ -1,7 +1,9 @@
-// A creature face drawn from a name: the same name gives the same face on every device.
+// A face drawn from a name: the same name and choice give the same face on every device. There are
+// three kinds, three of each: creatures, robots and pixel heads.
 // Pure data for a 64×64 SVG. Each shape is [class, path]; app.css gives the classes their paint.
 
 export const COLOURS = 10;
+export const FACES = 9; // how many each name has to choose from: three of each kind, in this order
 
 const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const both = (draw) => draw(1) + draw(-1);
@@ -59,6 +61,77 @@ const MOUTHS = [
   [['line', 'M22 50q5 -6 10 0t10 0']], // wavy
 ];
 
+const box = (x, y, w, h, r = 0) =>
+  r
+    ? `M${x + r} ${y}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - 2 * r}q0 ${r} ${-r} ${r}h${2 * r - w}q${-r} 0 ${-r} ${-r}v${2 * r - h}q0 ${-r} ${r} ${-r}Z`
+    : `M${x} ${y}h${w}v${h}h${-w}Z`;
+
+// Robots: something on top, side bolts, a metal head, lamps for eyes and a grille or screen mouth.
+const AERIALS = [
+  [['stalk', 'M32 16V6'], ['horn', circle(32, 6, 5)]],
+  [['stalk', 'M22 16L17 6M42 16L47 6'], ['horn', circle(17, 6, 4) + circle(47, 6, 4)]],
+  [['shade', box(20, 8, 24, 10, 4)]],
+];
+const PLATES = [box(10, 15, 44, 44, 6), box(10, 15, 44, 44, 18), 'M16 15H48L56 59H8Z'];
+const LAMPS = [
+  [['white', box(17, 26, 12, 12, 2) + box(35, 26, 12, 12, 2)], ['ink', box(21, 30, 5, 5) + box(39, 30, 5, 5)]],
+  [['ink', box(15, 25, 34, 13, 6)], ['white', circle(24, 31.5, 3.5) + circle(40, 31.5, 3.5)]],
+  eyes([[32, 31]], 10, 4.5),
+];
+const GRILLES = [
+  [['ink', box(20, 44, 24, 9, 2)], ['tooth', box(23, 46, 3, 5) + box(30.5, 46, 3, 5) + box(38, 46, 3, 5)]],
+  [['line', 'M20 49l4 -4 4 6 4 -6 4 6 4 -6 4 4']],
+  [['line', 'M22 46q10 9 20 0']],
+];
+
+// Pixel heads on an 8 by 8 grid of 8-unit blocks, mirrored left to right.
+const block = (column, row, width = 1, height = 1) => box(column * 8, row * 8, width * 8, height * 8);
+const HAIR = [
+  block(1, 1, 6),
+  block(1, 0, 6, 2),
+  block(1, 1, 6) + block(1, 2) + block(6, 2),
+  block(2, 0, 4) + block(1, 1, 6),
+  block(1, 0) + block(6, 0) + block(1, 1, 6),
+];
+const PIXEL_MOUTHS = [
+  block(3, 6, 2),
+  block(2, 5) + block(5, 5) + block(3, 6, 2),
+  block(2, 6, 4),
+  block(3, 5, 2, 2),
+];
+
+function pixel(pick) {
+  const eye = pick(3, 2) ? 3 : 4; // the row the eyes are on
+  return [
+    ['skin', block(1, 1, 6, 7) + (pick(4, 2) ? block(0, 3, 1, 2) + block(7, 3, 1, 2) : '')],
+    ['shade', HAIR[pick(5, HAIR.length)]],
+    ['white', block(2, eye) + block(5, eye)],
+    ['ink', box(2 * 8 + 4, eye * 8, 4, 8) + box(5 * 8, eye * 8, 4, 8)],
+    ['ink', PIXEL_MOUTHS[pick(6, PIXEL_MOUTHS.length)]],
+  ];
+}
+
+function creature(pick) {
+  return [
+    ...TOPS[pick(2, TOPS.length)],
+    ['skin', HEADS[pick(3, HEADS.length)]],
+    ...EYES[pick(4, EYES.length)],
+    ...MOUTHS[pick(5, MOUTHS.length)],
+  ];
+}
+
+function robot(pick) {
+  return [
+    ...AERIALS[pick(2, AERIALS.length)],
+    ['shade', box(3, 31, 8, 14, 2) + box(53, 31, 8, 14, 2)],
+    ['skin', PLATES[pick(3, PLATES.length)]],
+    ...LAMPS[pick(4, LAMPS.length)],
+    ...GRILLES[pick(5, GRILLES.length)],
+  ];
+}
+
+const KINDS = [creature, robot, pixel];
+
 // FNV-1a, then a finaliser for each trait, so that similar names still differ.
 function hash(text) {
   let h = 0x811c9dc5;
@@ -72,17 +145,10 @@ function mix(h) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-export function avatar(name) {
+export function avatar(name, face = 0) {
   // Keyboards differ in how they compose letters like ē, so compare them in one form.
-  const seed = hash(name.normalize('NFC'));
+  // Names cannot hold a line break, so no name can pass for another one's second face.
+  const seed = hash(name.normalize('NFC') + (face ? `\n${face}` : ''));
   const pick = (trait, count) => mix((seed + Math.imul(trait, 0x9e3779b9)) >>> 0) % count;
-  return {
-    colour: pick(1, COLOURS),
-    shapes: [
-      ...TOPS[pick(2, TOPS.length)],
-      ['skin', HEADS[pick(3, HEADS.length)]],
-      ...EYES[pick(4, EYES.length)],
-      ...MOUTHS[pick(5, MOUTHS.length)],
-    ],
-  };
+  return { colour: pick(1, COLOURS), shapes: KINDS[Math.floor(face / 3) % KINDS.length](pick) };
 }
