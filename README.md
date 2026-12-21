@@ -51,3 +51,7 @@ This README is the root; everything else lives in [docs/](docs/).
 | [Deployment](docs/deployment.md) | Server setup, nginx, TLS, firewall, troubleshooting |
 
 Inspired by [MiroTalk SFU](https://github.com/miroslavpejic85/mirotalksfu), written from scratch and much smaller.
+
+## License
+
+[MIT](LICENSE)
