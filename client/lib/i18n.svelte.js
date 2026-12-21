@@ -30,7 +30,7 @@ const STRINGS = {
 
     notConnected: 'Not connected yet.',
     connectionLost: 'Connection lost. It comes back by itself.',
-    float: 'Float',
+    float: 'Small window',
     floatAlone: 'Nobody else is here yet.',
     shareScreen: 'Share screen',
     sharingScreen: 'Sharing screen',
