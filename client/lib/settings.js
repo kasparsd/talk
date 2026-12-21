@@ -67,14 +67,13 @@ function decode(text) {
 }
 
 /**
- * Reads `/room/<name>#<password>`. A password is stored for its room and removed
- * from the address bar; the path stays.
+ * Reads `/room/<name>#<password>` and removes the password from the address bar;
+ * the path stays. The caller remembers the password after a successful join.
  */
 export function readInvite() {
   const room = cleanRoom(decode(location.pathname.match(/^\/room\/([^/]+)\/?$/)?.[1] ?? ''));
   const password = decode(location.hash.slice(1));
   if (password) {
-    if (room) save(passwordKey(room), password);
     history.replaceState(history.state, '', location.pathname + location.search);
   }
   return { room, password };

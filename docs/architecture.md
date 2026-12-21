@@ -101,7 +101,7 @@ iPadOS and iOS may suspend a page in the background, which no page can prevent. 
 
 ## Safety and limits
 
-- Passwords are compared in constant time. They travel in the WebSocket `join` or `adminLogin` message, and in invite links only in the URL fragment, which browsers never send to the server. The admin page keeps the admin password in memory only.
+- Passwords are compared in constant time. They travel in the WebSocket `join` or `adminLogin` message, and in invite links only in the URL fragment, which browsers never send to the server. The browser removes the fragment immediately and only remembers a new join password once connected. The admin page keeps the admin password in memory only.
 - 5 wrong passwords from one IP lock it out for 1 minute, counted separately for joining and for admin.
 - A socket that has not joined within 10 s is closed. Messages are capped at 64 KiB.
 - If a browser sends an `Origin` header, its host must match `Host`.
