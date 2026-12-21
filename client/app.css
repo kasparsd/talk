@@ -27,6 +27,8 @@
 }
 
 *, ::before, ::after { box-sizing: border-box; }
+/* No double-tap zoom: quick taps on buttons would zoom the page. Pinch still zooms. */
+:root { touch-action: manipulation; }
 body { margin: 0; background: Canvas; color: CanvasText; overflow-wrap: anywhere; }
 main {
   max-inline-size: 36rem;

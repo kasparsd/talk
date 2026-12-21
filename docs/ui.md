@@ -5,6 +5,7 @@ These rules are adopted from FediTap's component guide (`activitypub-share`, `do
 ## Principles
 
 - **Reuse before inventing.** Style elements first (`h1`, `p`, `label`, `input`, `button`, `details`). Add a class only where an element cannot do the job; every class is used.
+- **Zoom:** pinch-to-zoom always works; double-tap zoom is off (`touch-action: manipulation`), and fields use at least 16px text so iOS does not zoom on focus. Never `user-scalable=no`.
 - **One prominent action per screen.** At most one filled button (Join room, Log in, Create). Everything else is bordered.
 - **Progressive disclosure.** Show the one thing the person came to do.
 - **No decoration.** No shadows, gradients, emoji, tinted boxes or side borders. A tint means "this can be pressed". Cards are only for a person's tile and a problem, never nested.
