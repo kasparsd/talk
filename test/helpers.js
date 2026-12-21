@@ -47,12 +47,12 @@ export async function startServer(env = {}) {
 		stdio: ['ignore', 'pipe', 'pipe'],
 	});
 	let output = '';
-	const exited = once(child, 'exit').then(([code]) => code);
+	const exited = once(child, 'close').then(([code]) => code);
 	const port = await new Promise((resolve, reject) => {
 		const onData = (chunk) => {
 			output += chunk;
-			const match = output.match(/listening on \S+:(\d+) /);
-			if (match) resolve(Number(match[1]));
+			const match = output.match(/^\{.*"message":"Listening".*\}\n/m);
+			if (match) resolve(JSON.parse(match[0]).port);
 		};
 		child.stdout.on('data', onData);
 		child.stderr.on('data', onData);

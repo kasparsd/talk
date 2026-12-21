@@ -19,6 +19,10 @@ chmod 600 .env && docker compose pull && docker compose up -d
 
 To update, run the last command again. Rooms are kept in the `data` volume. Then set up [the media port](#3-open-the-media-port) and [nginx](#4-nginx) as below, using your `HTTP_PORT` in `proxy_pass`.
 
+Run `docker compose logs -f --no-log-prefix talk` to follow the server. Talk writes one JSON record per event with UTC `time`, `level` and `message`. Lifecycle events go to stdout and warnings and fatal errors go to stderr. The server omits routine request and participant logs. Compose rotates the Docker JSON logs at 10 MiB and retains up to three files. If you use a custom Docker logging driver, replace the service’s `logging` block with your settings.
+
+The runtime contains Node, the compiled media worker, server dependencies and the built client. Run npm commands in a source checkout. When upgrading mediasoup, check that the installer-only packages removed in the Dockerfile are still unused at runtime.
+
 The rest of step 1, step 2 and step 5 are only for running without Docker.
 
 ## 1. Install

@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import * as mediasoup from 'mediasoup';
+import { fatal, info, warn } from './log.js';
 import { loadConfig } from './config.js';
 import { createRequestHandler } from './http.js';
 import { createPush } from './push.js';
@@ -13,7 +14,7 @@ import { createStore } from './store.js';
 async function main() {
 	const config = loadConfig();
 	if (!process.env.ANNOUNCED_ADDRESS) {
-		console.warn('ANNOUNCED_ADDRESS is not set: only this machine can send and receive media');
+		warn('ANNOUNCED_ADDRESS is not set: only this machine can send and receive media');
 	}
 
 	const store = createStore(config.dataDir);
@@ -24,8 +25,7 @@ async function main() {
 	const worker = await mediasoup.createWorker();
 	worker.on('died', (error) => {
 		if (stopping) return;
-		console.error('mediasoup worker died:', error.message);
-		process.exit(1);
+		fatal('mediasoup worker died', error);
 	});
 
 	const listen = { ip: config.rtcListenIp, announcedAddress: config.announcedAddress, port: config.rtcPort };
@@ -59,11 +59,12 @@ async function main() {
 		server.listen(config.port, config.host, resolve);
 	});
 	const scheme = config.tls ? 'https' : 'http';
-	console.log(`talk listening on ${scheme}://${config.host}:${server.address().port} (media port ${config.rtcPort})`);
+	info('Listening', { scheme, port: server.address().port, mediaPort: config.rtcPort });
 
 	const shutdown = () => {
 		if (stopping) return;
 		stopping = true;
+		info('Shutting down');
 		signaling.close();
 		server.close();
 		server.closeAllConnections();
@@ -77,7 +78,4 @@ async function main() {
 	process.on('SIGTERM', shutdown);
 }
 
-main().catch((error) => {
-	console.error(error.message);
-	process.exit(1);
-});
+main().catch((error) => fatal('Startup failed', error));

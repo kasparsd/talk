@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { timingSafeEqual } from 'node:crypto';
+import { warn } from './log.js';
 import { prometheus } from './stats.js';
 import { digest, isRoomName } from './store.js';
 
@@ -46,7 +47,7 @@ function loadFiles(root) {
 		entries = readdirSync(root, { recursive: true, withFileTypes: true });
 	} catch (error) {
 		if (error.code !== 'ENOENT') throw error;
-		console.warn(`${root} not found; run "npm run build" and restart`);
+		warn(`${root} not found; run "npm run build" and restart`);
 		return files;
 	}
 	for (const entry of entries) {

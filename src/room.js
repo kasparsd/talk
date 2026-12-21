@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { warn } from './log.js';
 import { mediaStats, snapshot } from './stats.js';
 
 const MEDIA_CODECS = [
@@ -127,7 +128,7 @@ class Room {
 			});
 		} catch (error) {
 			// Expected when either side leaves while the consumer is being created.
-			if (!peer.closed && !producer.closed) console.warn('consume failed:', error.message);
+			if (!peer.closed && !producer.closed) warn('Media subscription failed', { error: error.name });
 		}
 	}
 }

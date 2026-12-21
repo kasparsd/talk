@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { warn } from './log.js';
 import { Peer, RequestError } from './room.js';
 import { digest, roomName } from './store.js';
 
@@ -328,7 +329,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 				if (!(error instanceof RequestError)) {
 					// mediasoup rejects malformed client parameters with these two.
 					const badInput = error.name === 'TypeError' || error.name === 'UnsupportedError';
-					console.warn(`${String(method)} failed:`, error.message);
+					if (!badInput) warn('Signaling failed', { method, error: error.name });
 					code = badInput ? 'bad_request' : 'internal';
 					message = badInput ? 'Invalid parameters' : 'Something went wrong';
 				}

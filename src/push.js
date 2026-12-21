@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateVAPIDKeys, sendNotification } from 'web-push';
+import { warn } from './log.js';
 import { RequestError } from './room.js';
 import { writePrivateJson } from './store.js';
 
@@ -80,12 +81,12 @@ export function createPush({ dir, subject, send = sendNotification }) {
 			await send({ endpoint, keys }, payload, { ...SEND_OPTIONS, vapidDetails: { subject, ...vapid } });
 		} catch (error) {
 			// The endpoint is a secret of the device, so only the service's name is logged.
-			console.warn(`push to ${new URL(endpoint).hostname} failed:`, error.statusCode ?? error.message);
+			warn('Push failed', { service: new URL(endpoint).hostname, status: error.statusCode, error: error.name });
 			if (error.statusCode !== 404 && error.statusCode !== 410) return;
 			try {
 				remove((entry) => entry.endpoint === endpoint);
 			} catch (failure) {
-				console.warn('could not drop a subscription:', failure.message);
+				warn('Could not drop a subscription', { code: failure.code });
 			}
 		}
 	}

@@ -56,6 +56,8 @@ jobs:
           tags: talk:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Test with only the packaged server dependencies
+        run: docker run --rm -v "$PWD/test:/app/test:ro" -v "$PWD/client:/app/client:ro" talk:ci node --test
       - name: Start the image and wait until it is healthy
         run: |
           docker run -d --name talk -e ADMIN_PASSWORD=ci-admin-password talk:ci

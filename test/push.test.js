@@ -147,7 +147,7 @@ describe('notifications', () => {
 		answer = async ({ endpoint: url }) => {
 			const id = url.split('/').at(-1);
 			if (id === 'slow') return new Promise(() => {});
-			throw Object.assign(new Error(id), { statusCode: { gone: 410, missing: 404, broken: 500 }[id] });
+			throw Object.assign(new Error(url), { statusCode: { gone: 410, missing: 404, broken: 500 }[id] });
 		};
 		const warn = mock.method(console, 'warn', () => {});
 		const dee = await enter('den', 'Dee');
@@ -155,7 +155,9 @@ describe('notifications', () => {
 		warn.mock.restore();
 		assert.deepEqual(told(), ['broken', 'gone', 'missing', 'slow']);
 		assert.deepEqual(saved(dir).subscriptions.filter((s) => s.room === 'den').map((s) => s.endpoint), [endpoint('broken'), endpoint('slow')]);
-		assert.ok(!warn.mock.calls.some((call) => call.arguments.join(' ').includes('/fcm/')));
+		const logs = warn.mock.calls.map((call) => JSON.parse(call.arguments[0]));
+		assert.ok(logs.some((log) => log.level === 'warn' && log.status === 500));
+		assert.ok(!JSON.stringify(logs).includes('/fcm/'));
 		answer = async () => {};
 		await dee.close();
 	});
