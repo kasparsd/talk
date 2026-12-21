@@ -13,17 +13,19 @@
     const sample = call.performanceSampler();
     let stopped = false;
     let timer;
+    let previousTime = null;
     async function read() {
       const data = await sample().catch(() => null);
       if (stopped) return;
       latest = {
-        time: Date.now(), status: call.status, reconnects: call.reconnects,
+        time: Date.now(), interval_start: previousTime, status: call.status, reconnects: call.reconnects,
         participants: call.status === 'connected' ? call.peers.length + 1 : null,
         hidden: document.hidden, small_window: isFloating(),
         echo_muted: call.echoMuted, muted_by_peer: !!call.mutedBy,
         mic: call.micOn && call.hasMic, camera: call.camOn, sharing: !!call.screenTrack,
         cameras_paused: call.camerasPaused, media: data,
       };
+      previousTime = latest.time;
       history.push(latest);
       if (history.length > 1800) history.shift();
       performance.clearMarks(mark);

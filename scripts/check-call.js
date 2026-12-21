@@ -98,7 +98,7 @@ async function resources() {
 	const serverStats = await response.json();
 	const { processInfo } = await chrome.send('SystemInfo.getProcessInfo');
 	return {
-		time: performance.now(),
+		time: performance.now(), wallTime: Date.now(),
 		server: serverStats,
 		cpu: processInfo.reduce((sum, p) => sum + p.cpuTime, 0),
 		pids: processInfo.map((p) => p.id),
@@ -116,9 +116,17 @@ function residentBytes(pids) {
 }
 
 async function record(pages, label, before, passed) {
+	// Hidden tabs can defer timers. Reject intervals that include the previous scenario.
+	const tabs = await Promise.all(pages.map(async (page) => {
+		const sample = await page.waitForFunction((start) => {
+			const data = performance.getEntriesByName('talk-performance').at(-1)?.detail;
+			return data?.media && data.interval_start >= start && data;
+		}, { polling: 250, timeout: 12000 }, before.wallTime);
+		const data = await sample.jsonValue();
+		await sample.dispose();
+		return data;
+	}));
 	const after = await resources();
-	const tabs = await Promise.all(pages.map((page) => page.evaluate(() =>
-		performance.getEntriesByName('talk-performance').at(-1)?.detail)));
 	assert.ok(tabs.every((tab) => tab?.media && Date.now() - tab.time < 4000), 'Missing live performance sample');
 	const elapsed = (after.time - before.time) / 1000;
 	const cpu = (a, b) => b >= a ? Math.round((b - a) * 1000 / elapsed) / 10 : null;
