@@ -100,7 +100,7 @@ export class Call {
   selfId = $state(null);
   peers = $state([]);
   speakerId = $state(null);
-  /** The latest arrival or departure: { key: 'peerJoined' | 'peerLeft', name, rejoin? }. */
+  /** The latest arrival or departure: { key: 'peerJoined' | 'peerLeft', name, face, rejoin? }. */
   peerEvent = $state.raw(null);
   micOn = $state(false); // until Mic is pressed, which is what asks for the microphone
   hasMic = $state(false);
@@ -785,7 +785,7 @@ export class Call {
     switch (method) {
       case 'peerJoined':
         chime('join');
-        this.peerEvent = { key: 'peerJoined', name: data.name, rejoin: data.rejoin };
+        this.peerEvent = { key: 'peerJoined', name: data.name, face: data.face, rejoin: data.rejoin };
         this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name, data.face)];
         break;
       case 'peerRenamed': {
@@ -793,14 +793,16 @@ export class Call {
         if (peer) ({ name: peer.name, face: peer.face } = data);
         break;
       }
-      case 'peerLeft':
+      case 'peerLeft': {
         chime('leave');
-        this.peerEvent = { key: 'peerLeft', name: this.peers.find((p) => p.id === data.id)?.name ?? '' };
+        const { name = '', face } = this.peers.find((p) => p.id === data.id) ?? {};
+        this.peerEvent = { key: 'peerLeft', name, face };
         for (const [id, entry] of s.consumers) {
           if (entry.peerId === data.id) this.#removeConsumer(s, id);
         }
         this.peers = this.peers.filter((p) => p.id !== data.id);
         break;
+      }
       case 'newConsumer': {
         const { peerId, consumerId, producerId, kind, source, rtpParameters, paused } = data;
         const consumer = await s.recv.consume({ id: consumerId, producerId, kind, rtpParameters, streamId: peerId });

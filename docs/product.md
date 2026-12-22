@@ -18,7 +18,7 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 - Mute, camera on/off, leave.
 - Screen sharing from computers, one person at a time; phones and tablets can watch. No system sound, nothing recorded.
 - Anyone can mute another person or stop their screen share; nobody can turn another person's mic, camera or screen on.
-- **Small window** puts the active speaker in a picture-in-picture window where the browser can; an experiment; on iOS the window has been seen to work with audio only and to change face with the speaker.
+- **Small window** puts the active speaker (you, while alone) in a picture-in-picture window where the browser can; an experiment; on iOS the window has been seen to work with audio only and to change face with the speaker.
 - Grid or active-speaker view. `/?mock=8` shows a pretend room for trying the screens.
 - English and Latvian, following the browser until someone picks one.
 - People can rename themselves without leaving.

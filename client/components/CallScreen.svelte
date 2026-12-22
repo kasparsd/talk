@@ -60,29 +60,27 @@
     return () => clearTimeout(timer);
   });
 
-  // For the floating window: whoever is in the spotlight.
-  const floatPerson = $derived(spotlight ?? call.peers[0]);
-
-  // Why Float did nothing, for a few seconds.
-  let alone = $state(false);
-  let aloneTimer;
-
-  function explainFloat() {
-    clearTimeout(aloneTimer);
-    alone = true;
-    aloneTimer = setTimeout(() => (alone = false), 4000);
-  }
-  $effect(() => () => clearTimeout(aloneTimer));
+  // For the floating window: whoever is in the spotlight, and yourself while waiting alone.
+  const me = {
+    get name() { return call.name; },
+    get face() { return call.face; },
+    get level() { return call.level; },
+    get muted() { return !call.micOn || !call.hasMic; },
+    get video() { return call.camTrack; },
+  };
 
   // Who just came or went, for a few seconds. Only the latest shows.
-  let peerNote = $state('');
+  let recent = $state.raw(null);
   $effect(() => {
     const event = call.peerEvent;
     if (!event) return;
-    peerNote = t(event.key, event.name);
-    const timer = setTimeout(() => (peerNote = ''), 3000);
+    recent = event;
+    const timer = setTimeout(() => (recent = null), 3000);
     return () => clearTimeout(timer);
   });
+  const peerNote = $derived(recent ? t(recent.key, recent.name) : '');
+  // The small window shows them for as long, in place of whoever it was showing.
+  const visitor = $derived(recent && { name: recent.name, face: recent.face, level: 0, muted: true, video: null });
 
   function show(next) {
     view = next;
@@ -214,6 +212,7 @@
     video={call.camerasPaused || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}
     onmute={() => call.mutePeer(peer.id)}
+    onstop={peer.screen ? () => call.stopShare(peer.id) : undefined}
   />
 {/snippet}
 
@@ -346,8 +345,6 @@
   <CopyResult {copier} />
   <p class="sr" role="status">{peerNote}</p>
   {#if peerNote}<p class="pill" aria-hidden="true">{peerNote}</p>{/if}
-  <p class="sr" role="status">{alone ? t('floatAlone') : ''}</p>
-  {#if alone}<p class="pill" aria-hidden="true">{t('floatAlone')}</p>{/if}
 
   {#if large}
     <div class="stage">
@@ -437,7 +434,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float person={floatPerson} paused={call.camerasPaused} onunavailable={explainFloat} />
+      <Float person={visitor ?? spotlight ?? me} caption={peerNote} paused={!!spotlight && call.camerasPaused} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}
