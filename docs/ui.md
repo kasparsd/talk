@@ -67,6 +67,7 @@ Every screen has a **Settings** gear in the top right. It opens a popover with L
 - **Screen share:** someone else's screen takes the large spot in both views, uncropped, with **Full screen** and **Stop sharing**. Your own is not shown back to you. The button reads **Sharing screen** while it runs and is disabled while another person shares.
 - **Performance:** a collapsed section in real call settings. Starting a measurement shows live rates and quality. Stop keeps the last reading available for download until leaving or starting again.
 - **Small window:** shown where the browser has picture in picture; it floats the active speaker over other apps: their camera, or their face and name when it is off. Cameras are requested square and the face card is square too, so the window does not change shape between speakers. While you are alone it looks disabled, and pressing it says why in a short status pill.
+- **Weak connection:** when Talk lowers the quality of your own camera, a notice says so until it recovers or the camera is turned off.
 - **Slow connection:** when Talk pauses incoming cameras, avatars replace the pictures and a notice offers **Show cameras**. The local camera button still describes what other people can see.
 - **Muted for you:** when someone else mutes you, or echo does, a snackbar above the call controls says so and has an **Unmute** button. It stays until the mic is on again.
 - **Name:** a filled, borderless pill at the bottom left of the picture, one line; your own pencil sits opposite it.

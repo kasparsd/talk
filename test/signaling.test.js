@@ -28,6 +28,15 @@ describe('signaling', () => {
 		await ann.close();
 	});
 
+	test('cameraScore is null without a camera, and only for people in a room', async () => {
+		const ann = await join(server, 'hall', 'Ann');
+		assert.deepEqual(await ann.ok('cameraScore'), { score: null });
+		await ann.ok('createTransport', { direction: 'send' });
+		assert.deepEqual(await ann.ok('cameraScore'), { score: null });
+		const stranger = await connect(server);
+		assert.equal(await stranger.code('cameraScore'), 'not_joined');
+	});
+
 	test('rename is validated and tells the others in the room', async () => {
 		const stranger = await connect(server);
 		assert.equal(await stranger.code('rename', { name: 'x' }), 'not_joined');

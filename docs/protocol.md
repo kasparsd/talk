@@ -38,6 +38,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 | `closeProducer` | `{ producerId }` | `{}` |
 | `pauseConsumer` | `{ consumerId }` (own incoming video only) | `{}` |
 | `resumeConsumer` | `{ consumerId }` | `{}` |
+| `cameraScore` | `{}` | `{ score }`: how well the server receives this person's camera, 0 to 10, or `null` without one |
 | `restartIce` | `{ transportId }` | `{ iceParameters }` |
 
 - `peers` in the `join` response lists the others, not yourself.

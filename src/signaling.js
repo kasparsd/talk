@@ -233,6 +233,13 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			reply();
 		},
 
+		// How well the server receives this person's camera, from 0 to 10 (10: nothing lost), or null when it is
+		// not sending one. Browsers that cannot estimate their own upload use it to tell a weak connection.
+		async cameraScore(peer, _data, reply) {
+			const streams = (await peer.producers.get('cam')?.getStats().catch(() => [])) ?? [];
+			reply({ score: streams.length ? Math.min(...streams.map((stream) => stream.score)) : null });
+		},
+
 		async restartIce(peer, { transportId }, reply) {
 			reply({ iceParameters: await ownTransport(peer, transportId).restartIce() });
 		},

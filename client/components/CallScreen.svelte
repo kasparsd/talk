@@ -280,6 +280,9 @@
   <p class="notice" role="status">
     {#if call.shareStoppedBy}<strong>{t('shareStoppedBy', call.shareStoppedBy)}</strong>{/if}
   </p>
+  <p class="notice" role="status">
+    {#if call.videoReduced}<strong>{t('videoReduced')}</strong>{/if}
+  </p>
   <div class={call.screenProblem && 'problem'} role="alert">
     {#if call.screenProblem}<strong>{t(call.screenProblem)[0]}</strong>{t(call.screenProblem)[1]}{/if}
   </div>

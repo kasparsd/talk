@@ -1,6 +1,6 @@
 import { mediaSample } from './performance.js';
 import { audioLossDetector } from './loss.js';
-import { cameraQuality } from './camera-quality.js';
+import { cameraQuality, NORMAL, outgoingEstimate, scoreEstimate } from './camera-quality.js';
 import { mouthLevel } from './mouth.js';
 import { isFloating, isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
@@ -117,6 +117,8 @@ export class Call {
   camBusy = $state(false);
   camTrack = $state.raw(null);
   camProblem = $state('');
+  /** The camera is sent at a lower quality because the connection is weak. */
+  videoReduced = $state(false);
   needsTap = $state(false);
   screenTrack = $state.raw(null);
   screenBusy = $state(false);
@@ -183,6 +185,7 @@ export class Call {
     this.micOn = false;
     this.camOn = false;
     this.micProblem = this.camProblem = '';
+    this.videoReduced = false;
     this.echoMuted = false;
     this.mutedBy = this.screenProblem = this.shareStoppedBy = '';
     this.#echoAfter = 0;
@@ -589,17 +592,20 @@ export class Call {
     s.cameraQualityTimer = setInterval(async () => {
       if (busy) return;
       if (document.hidden || s.send.connectionState !== 'connected') {
-        policy.sample([]);
+        policy.sample(null);
         return;
       }
       busy = true;
       try {
-        const reports = await s.send.getStats();
+        // The browser's own estimate where it has one, otherwise how well the server receives the camera.
+        let estimate = outgoingEstimate(await s.send.getStats());
+        estimate ??= scoreEstimate((await this.#request(s, 'cameraScore')).score);
         if (s !== this.#session || s.cam !== producer) return;
-        const bitrate = policy.sample(reports);
+        const bitrate = policy.sample(estimate);
         if (bitrate != null) {
           await producer.setRtpEncodingParameters({ maxBitrate: bitrate });
           policy.applied(bitrate);
+          this.videoReduced = bitrate !== NORMAL;
         }
       } catch {
         // Stats and encoder controls are not available in every browser.
@@ -611,7 +617,10 @@ export class Call {
 
   async #closeProducer(s, source) {
     const producer = s[source];
-    if (source === 'cam') clearInterval(s.cameraQualityTimer);
+    if (source === 'cam') {
+      clearInterval(s.cameraQualityTimer);
+      this.videoReduced = false;
+    }
     s[source] = null;
     producer.close();
     await this.#request(s, 'closeProducer', { producerId: producer.id }).catch(ignoreRejection);
