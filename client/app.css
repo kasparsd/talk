@@ -56,7 +56,7 @@ input, button, select, a.button {
   border-radius: var(--radius);
   color: CanvasText;
 }
-input { display: block; inline-size: 100%; background: Canvas; }
+input { display: block; inline-size: 100%; padding-inline: var(--space-1); background: Canvas; }
 label + :is(input, .inset) { margin-block-start: var(--space-1); }
 ::placeholder { color: var(--quiet); }
 [aria-invalid="true"] { border-color: var(--danger); }
@@ -494,9 +494,8 @@ nav {
 .floating .snackbar { box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.4); }
 .snackbar p { display: flex; flex: 1; flex-direction: column; margin: 0; }
 .snackbar button { flex: none; background: Canvas; font-weight: 600; }
-/* The link field takes the notice's whole width, under the "i" too, and leaves room only for "Copy". */
-.notice > .inset { margin-inline-start: calc(-1 * (var(--space-2) + 1.25rem)); }
-.notice > .inset input { padding-inline-end: 4.75rem; }
+/* The link field leaves room only for "Copy", so more of the link shows. */
+.notice .inset input { padding-inline-end: 4.75rem; }
 /* Closes a notice: in its top corner, out of the text's way. */
 .notice > .close { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); inline-size: var(--target); margin: 0; padding: 0; background: none; border-color: transparent; }
 .notice:has(> .close) > p { padding-inline-end: var(--target); }
