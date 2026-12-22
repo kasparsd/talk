@@ -100,7 +100,7 @@ export class Call {
   selfId = $state(null);
   peers = $state([]);
   speakerId = $state(null);
-  /** The latest arrival or departure: { key: 'peerJoined' | 'peerLeft', name }, for a short status. */
+  /** The latest arrival or departure: { key: 'peerJoined' | 'peerLeft', name, rejoin? }. */
   peerEvent = $state.raw(null);
   micOn = $state(false); // until Mic is pressed, which is what asks for the microphone
   hasMic = $state(false);
@@ -184,6 +184,7 @@ export class Call {
     this.#password = password;
     this.error = null;
     this.errorCode = '';
+    this.peerEvent = null;
     this.micOn = false;
     this.camOn = false;
     this.micProblem = this.camProblem = '';
@@ -784,7 +785,7 @@ export class Call {
     switch (method) {
       case 'peerJoined':
         chime('join');
-        this.peerEvent = { key: 'peerJoined', name: data.name };
+        this.peerEvent = { key: 'peerJoined', name: data.name, rejoin: data.rejoin };
         this.peers = [...this.peers.filter((p) => p.id !== data.id), this.#newPeer(data.id, data.name, data.face)];
         break;
       case 'peerRenamed': {

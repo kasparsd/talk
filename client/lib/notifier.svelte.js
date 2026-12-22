@@ -1,4 +1,5 @@
-// Notifications: Web Push when someone enters a room, chosen per room on this device. The browser
+// Notifications when someone enters a room, chosen per room on this device: Web Push while away from
+// it, and from the page itself while in it with another window in front. The browser
 // has one push subscription for the whole site, so turning a room off never cancels it.
 import { isIOS } from './platform.js';
 import { load, save } from './settings.js';
@@ -63,6 +64,14 @@ export class Notifier {
   /** Call when the room is connected. Never asks for permission. */
   resume() {
     if (supported() && load(this.#key)) this.#start(false);
+  }
+
+  /** Someone came into the room of this call. Only said when this window is not the one in use. */
+  async arrived(name) {
+    if (this.state !== 'on' || document.hasFocus()) return;
+    // Through the service worker: the same look and tap as a push, and Android allows no other way.
+    const { active } = await navigator.serviceWorker.ready;
+    active.postMessage({ room: this.#call.room, name });
   }
 
   toggle() {

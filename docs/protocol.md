@@ -52,7 +52,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 
 | method | data |
 |---|---|
-| `peerJoined` | `{ id, name }` |
+| `peerJoined` | `{ id, name, face, rejoin }` |
 | `peerLeft` | `{ id }` |
 | `newConsumer` | `{ peerId, consumerId, producerId, kind, source, rtpParameters, paused }` |
 | `consumerClosed` | `{ consumerId }` |
@@ -93,7 +93,7 @@ A client whose capture is still running produces it again after a reconnect. Its
 
 - Both need a joined socket and act on that room only. `subscribe` is idempotent per endpoint and room; the client repeats it each time it opens a room with notifications on.
 - `pushKey` is the server's VAPID public key (base64url), for `pushManager.subscribe`.
-- `rejoin: true` marks an automatic reconnect, which notifies nobody. `pushEndpoint` tells the server which device is in the room, so it is not notified while there; `subscribe` does the same.
+- `rejoin: true` marks an automatic reconnect, which notifies nobody: no push is sent, and `peerJoined` carries the flag so clients in the room stay quiet. `pushEndpoint` tells the server which device is in the room, so it is not notified while there; `subscribe` does the same.
 - `endpoint` must be an HTTPS URL of a known push service (`fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`), at most 1000 characters. Otherwise `bad_request`. A full room list answers `limit`.
 - The push payload is JSON: `{ "room": "cousins", "name": "Anna" }`.
 

@@ -116,6 +116,11 @@
     if (call.status === 'connected') untrack(() => notifier.resume());
   });
 
+  $effect(() => {
+    const event = call.peerEvent;
+    if (event?.key === 'peerJoined' && !event.rejoin) untrack(() => notifier.arrived(event.name));
+  });
+
   const hasCameras = $derived(call.peers.some((peer) => peer.video));
   $effect(() => {
     if (call.mock || call.status !== 'connected' || call.camerasPaused || !hasCameras) return;
