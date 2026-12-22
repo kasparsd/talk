@@ -33,14 +33,15 @@
     save('installSeen', 'yes');
   }
 
-  // Offered once on a device, then left to Settings.
+  // Offered until enabled from here, then left to Settings. Later only lasts for this stay in the room.
   let notifyOffered = $state(load('notifyOffered') === 'yes');
 
   function answerNotifyOffer(yes) {
     notifyOffered = true;
-    save('notifyOffered', 'yes');
-    // Still in the press, as the permission prompt needs.
-    if (yes) notifier.toggle();
+    if (yes) {
+      save('notifyOffered', 'yes');
+      notifier.toggle(); // still in the press, as the permission prompt needs
+    }
     inviteButton?.focus(); // the pressed button is gone
   }
 
@@ -333,9 +334,9 @@
   {#if empty && !call.mock && !notifyOffered && notifier.state === 'off'}
     <div class="notice">
       <p>{t('notifyOffer')}</p>
-      <div class="actions">
-        <button onclick={() => answerNotifyOffer(true)}>{t('enableNotifications')}</button>
-        <button onclick={() => answerNotifyOffer(false)}>{t('notNow')}</button>
+      <div class="choices">
+        <button onclick={() => answerNotifyOffer(true)}>{t('enable')}</button>
+        <button onclick={() => answerNotifyOffer(false)}>{t('later')}</button>
       </div>
     </div>
   {/if}

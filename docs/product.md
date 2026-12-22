@@ -29,7 +29,7 @@ Cousins in different homes want to hear (and sometimes see) each other while pla
 - Admin page, protected by the admin password: list rooms and who is in them, create and delete rooms, add and revoke join passwords, copy invite links.
 - Invite link (`/room/<name>#<password>`) that carries the room and a join password.
 - An invite link asks only for a name. A room dropdown returns to rooms this device has joined.
-- Installable to the home screen, with opt-in notifications per room, offered once to whoever is waiting alone: a notification when someone enters. While away it goes through the browser vendor's push service, encrypted to the device; while in the call with another window in front, the page shows it itself.
+- Installable to the home screen, with opt-in notifications per room, offered to whoever is waiting alone: a notification when someone enters. While away it goes through the browser vendor's push service, encrypted to the device; while in the call with another window in front, the page shows it itself.
 - Link previews that name the app, never a room or password.
 - Automatic reconnect after network drops and server restarts.
 - Voice takes priority. Hidden tabs stop receiving video unless a small window is open. If sound keeps breaking up, Talk can hide incoming cameras on that device. The person can show them again.
