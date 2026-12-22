@@ -6,21 +6,16 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { exercise, labServer } from './call-lab.js';
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.js';
 import { PASSWORD, seed, startServer } from '../test/helpers.js';
 
-assert.ok(process.env.CHROME, 'Set CHROME to the Chrome executable');
 const names = ['Amy', 'Ben', 'Cal', 'Dan', 'Eve', 'Fay', 'Gil', 'Hal'];
 const lab = process.env.LAB_IMAGE;
+const revision = process.env.REVISION || '';
 if (lab) assert.ok(process.env.REPORT, 'Lab runs need a fresh REPORT path');
 const count = Number(process.env.PEOPLE ?? 3);
 assert.ok(Number.isInteger(count) && count >= (lab ? 2 : 3) && count <= names.length, 'Use 3–8 participants (2–8 for the lab)');
-const browser = await puppeteer.launch({
-	executablePath: process.env.CHROME,
-	args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'],
-	// Preserve Chrome's normal treatment of background tabs.
-	ignoreDefaultArgs: ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
-});
+const browser = await launchBrowser({ backgroundTabs: true });
 const DATA_DIR = seed('family');
 const report = process.env.REPORT;
 const METRICS_TOKEN = report ? randomUUID() : '';
@@ -81,6 +76,10 @@ async function join(name) {
 	if (report) {
 		await page.click('.settings > button');
 		await page.click('.performance summary');
+		if (revision && !lab) {
+			const shown = await page.$eval('.performance dd[title]', el => el.title);
+			assert.equal(shown, revision.toLowerCase(), 'Unexpected server revision');
+		}
 		await page.click('.performance button');
 		await page.keyboard.press('Escape');
 	}
@@ -211,7 +210,7 @@ async function check(pages, label, { sharing = false, muted = false } = {}) {
 }
 
 async function smoke() {
-	server = await startServer({ METRICS_TOKEN, DATA_DIR });
+	server = await startServer({ METRICS_TOKEN, DATA_DIR, REVISION: revision });
 	const pages = [];
 	for (const name of names.slice(0, count)) pages.push(await join(name));
 	const [amy, ben, cal] = pages;
@@ -243,7 +242,7 @@ async function smoke() {
 	await check(pages, 'background sharer reconnects', { sharing: true, muted: true });
 	await server.stop();
 	await wait(1500);
-	server = await startServer({ METRICS_TOKEN, DATA_DIR, PORT: String(server.port) });
+	server = await startServer({ METRICS_TOKEN, DATA_DIR, REVISION: revision, PORT: String(server.port) });
 	await check(pages, 'server restart with one muted mic', { sharing: true, muted: true });
 	await cal.bringToFront();
 	await cal.click('.share button:last-child');
@@ -271,5 +270,5 @@ try {
 } finally {
 	await browser.close();
 	await server?.stop();
-	if (report && !lab) writeFileSync(report, JSON.stringify({ participants: count, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
+	if (report && !lab) writeFileSync(report, JSON.stringify({ participants: count, revision, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
 }

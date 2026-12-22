@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
-import puppeteer from 'puppeteer-core';
+import { launchBrowser } from './browser.js';
 
 const rooms = Number(process.env.ROOMS || 3);
 const seconds = Number(process.env.SAMPLE_SECONDS || 20);
 assert.ok(Number.isInteger(rooms) && rooms >= 1 && rooms <= 8, 'ROOMS must be 1–8');
 assert.ok(Number.isInteger(seconds) && seconds >= 10 && seconds <= 120, 'SAMPLE_SECONDS must be 10–120');
-assert.ok(process.env.CHROME, 'Set CHROME to the Chrome executable');
 const password = 'capacity-test-password';
 const token = randomUUID();
 const name = `talk-capacity-${randomUUID().slice(0, 8)}`;
@@ -26,6 +25,7 @@ try {
 	docker(
 		'run',
 		'-d',
+		...(process.env.TALK_PERFORMANCE_ID ? ['--label', 'talk.performance=' + process.env.TALK_PERFORMANCE_ID] : []),
 		'--name',
 		name,
 		'--cpus=1',
@@ -63,19 +63,12 @@ try {
 		} catch {}
 		await wait(200);
 	}
-	browser = await puppeteer.launch({
-		executablePath: process.env.CHROME,
-		args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'],
-		ignoreDefaultArgs: [
-			'--disable-background-timer-throttling',
-			'--disable-backgrounding-occluded-windows',
-			'--disable-renderer-backgrounding',
-		],
-	});
+	browser = await launchBrowser();
 	const pages = [];
 	for (let i = 0; i < rooms; i++)
 		for (let j = 0; j < 2; j++) {
-			const page = await browser.newPage();
+			// A background tab would pause incoming video and understate server load.
+			const page = await browser.newPage({ type: 'window' });
 			await page.evaluateOnNewDocument(() => {
 				localStorage.setItem('talk.lang', 'en');
 				localStorage.setItem('talk.name', 'Test');
@@ -98,11 +91,15 @@ try {
 		Promise.all(
 			pages.map((page) =>
 				page.evaluate(async () => {
-					let packets = 0;
-					for (const pc of connections)
-						for (const r of (await pc.getStats()).values())
-							if (r.type === 'inbound-rtp' && r.kind === 'audio') packets += r.packetsReceived;
-					return packets;
+					const totals = { packets: 0, frames: 0 };
+					for (const pc of connections) {
+						for (const r of (await pc.getStats()).values()) {
+							if (r.type !== 'inbound-rtp') continue;
+							if (r.kind === 'audio') totals.packets += r.packetsReceived;
+							if (r.kind === 'video') totals.frames += r.framesDecoded ?? 0;
+						}
+					}
+					return totals;
 				}),
 			),
 		);
@@ -124,12 +121,14 @@ try {
 	await recover();
 	const after = await sample();
 	const end = await stats();
-	assert.ok(
-		after.every((n, i) => n - before[i] >= seconds * 10),
-		`Audio did not reach every listener: ${before} -> ${after}`,
-	);
+	const elapsed = (performance.now() - time) / 1000;
+	const audioPacketsReceived = after.map((n, i) => n.packets - before[i].packets);
+	const videoFramesDecoded = after.map((n, i) => n.frames - before[i].frames);
+	assert.ok(audioPacketsReceived.every(n => n >= elapsed * 10), 'Audio stalled: ' + audioPacketsReceived);
+	assert.ok(videoFramesDecoded.every(n => n > 0), 'Video stalled: ' + videoFramesDecoded);
 	assert.equal(end.active_rooms, rooms);
 	assert.equal(end.participants, rooms * 2);
+	assert.equal(end.video_subscriptions, rooms * 2, 'Expected one active video subscription per listener');
 	assert.equal(end.microphones, rooms * 2, 'Not every microphone is active');
 	assert.equal(end.audio_subscriptions, rooms * 2, 'Not every audio subscription is active');
 	console.log(
@@ -138,13 +137,15 @@ try {
 				rooms,
 				participants: rooms * 2,
 				seconds,
-				audioPacketsReceived: after.map((n, i) => n - before[i]),
+				elapsed,
+				audioPacketsReceived,
+				videoFramesDecoded,
 				stats: end,
 				nodeCpuPercent:
-					((end.node_cpu_seconds_total - start.node_cpu_seconds_total) / ((performance.now() - time) / 1000)) *
+					((end.node_cpu_seconds_total - start.node_cpu_seconds_total) / elapsed) *
 					100,
 				workerCpuPercent:
-					((end.worker_cpu_seconds_total - start.worker_cpu_seconds_total) / ((performance.now() - time) / 1000)) *
+					((end.worker_cpu_seconds_total - start.worker_cpu_seconds_total) / elapsed) *
 					100,
 				dockerStats: docker('stats', '--no-stream', '--format', '{{json .}}', name),
 			},
