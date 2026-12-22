@@ -44,6 +44,9 @@ COPY --from=runtime-deps /app/node_modules ./node_modules
 COPY --from=web /app/dist ./dist
 COPY src ./src
 COPY package.json ./
+# Last, so a new commit does not rebuild anything above.
+ARG REVISION=
+ENV REVISION=$REVISION
 VOLUME /data
 USER node
 EXPOSE 3000 44444/tcp 44444/udp

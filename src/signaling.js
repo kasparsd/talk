@@ -65,7 +65,7 @@ function createLockout() {
 	};
 }
 
-export function attachSignaling(server, { rooms, store, push, webRtcServer, adminPassword, trustProxy }) {
+export function attachSignaling(server, { rooms, store, push, webRtcServer, adminPassword, trustProxy, build }) {
 	const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
 	const expected = digest(adminPassword);
 	const joinLockout = createLockout();
@@ -118,7 +118,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 			const others = [...room.peers].filter((other) => other.joined).map(({ id, name, face }) => ({ id, name, face }));
 			session.authenticated();
-			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey });
+			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey, server: build });
 			peer.joined = true;
 			markActive(slug);
 			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face }, peer);

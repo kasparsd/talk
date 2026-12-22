@@ -82,4 +82,10 @@
   {#if latest}
     <button onclick={download}>{t('downloadStats')}</button>
   {/if}
+  {#if call.server}
+    <dl>
+      <dt>{t('serverVersion')}</dt><dd>{call.server.version}</dd>
+      {#if call.server.revision}<dt>{t('revision')}</dt><dd title={call.server.revision}>{call.server.revision.slice(0, 7)}</dd>{/if}
+    </dl>
+  {/if}
 </details>

@@ -33,6 +33,8 @@ export function loadConfig(env = process.env) {
 	return {
 		adminPassword,
 		metricsToken,
+		// Which commit this image was built from: set by the image build, empty when run from a checkout.
+		revision: /^[0-9a-f]{7,40}$/i.test(env.REVISION ?? '') ? env.REVISION.toLowerCase() : '',
 		dataDir: env.DATA_DIR || 'data',
 		announcedAddress: env.ANNOUNCED_ADDRESS || '127.0.0.1',
 		pushSubject: pushSubject(env),

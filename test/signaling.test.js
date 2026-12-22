@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import WebSocket from 'ws';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { PASSWORD, capabilities, connect, dtlsParameters, join, login, opusParameters, seed, startServer } from './helpers.js';
 
 const from = (ip) => ({ headers: { 'x-forwarded-for': `203.0.113.9, ${ip}` } });
@@ -11,13 +12,14 @@ describe('signaling', () => {
 	let server;
 	before(async () => {
 		const DATA_DIR = seed('names', 'other', 'hall', 'lock', 'full', 'rush', 'ghost', 'ice', 'media', 'churn', 'ok', 'mute', 'elsewhere', 'screens', 'screens2');
-		server = await startServer({ DATA_DIR, MAX_PEERS: '3', TRUST_PROXY: '1' });
+		server = await startServer({ DATA_DIR, MAX_PEERS: '3', TRUST_PROXY: '1', REVISION: 'ABC1234def' });
 	});
 	after(() => server.stop());
 
 	test('join, peerJoined and peerLeft', async () => {
 		const ann = await join(server, ' Hall ', ' Ann ');
 		assert.deepEqual(ann.peers, []);
+		assert.deepEqual(ann.server, { version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version, revision: 'abc1234def' });
 		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'audio/opus'));
 		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'video/VP8'));
 		const bob = await join(server, 'hall', 'Bob');

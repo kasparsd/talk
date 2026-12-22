@@ -117,6 +117,8 @@ export class Call {
   camBusy = $state(false);
   camTrack = $state.raw(null);
   camProblem = $state('');
+  /** { version, revision } of the server, for the debug section. */
+  server = $state.raw(null);
   /** The camera is sent at a lower quality because the connection is weak. */
   videoReduced = $state(false);
   needsTap = $state(false);
@@ -669,6 +671,7 @@ export class Call {
     });
     this.#entered = true;
     this.#pushKey = joined.pushKey;
+    this.server = joined.server ?? null;
     // Assigned before any further await so that later peerJoined/peerLeft apply on top.
     this.selfId = joined.peerId;
     this.peers = joined.peers.map(({ id, name, face }) => this.#newPeer(id, name, face));

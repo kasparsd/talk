@@ -52,6 +52,7 @@ async function main() {
 		push,
 		adminPassword: config.adminPassword,
 		trustProxy: config.trustProxy,
+		build: { version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version, revision: config.revision },
 	});
 
 	await new Promise((resolve, reject) => {

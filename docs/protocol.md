@@ -28,7 +28,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 
 | method | request data | response data |
 |---|---|---|
-| `join` | `{ password, room, name, rejoin?, pushEndpoint? }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }], pushKey }` |
+| `join` | `{ password, room, name, rejoin?, pushEndpoint? }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }], pushKey, server: { version, revision } }`: `revision` is the commit the image was built from, `''` outside an image |
 | `createTransport` | `{ direction: "send" \| "recv" }` | `{ id, iceParameters, iceCandidates, dtlsParameters }` |
 | `connectTransport` | `{ transportId, dtlsParameters }` | `{}` |
 | `ready` | `{ rtpCapabilities }` | `{}` |
