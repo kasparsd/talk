@@ -214,6 +214,7 @@
     video={call.camerasPaused || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}
     onmute={() => call.mutePeer(peer.id)}
+    onstop={peer.screen ? () => call.stopShare(peer.id) : undefined}
   />
 {/snippet}
 
