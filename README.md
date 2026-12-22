@@ -7,6 +7,12 @@ Tiny self-hosted voice and video rooms, so cousins can chat while playing Minecr
 - Up to 8 people per room
 - Screen sharing from computers; join notifications; English and Latvian
 
+<p>
+  <img src="docs/screenshots/join.png" width="30%" alt="Joining from an invite link: only the name is asked">
+  <img src="docs/screenshots/invite.png" width="30%" alt="Alone in a room, with the invite link to copy">
+  <img src="docs/screenshots/call.png" width="30%" alt="A call with four people">
+</p>
+
 ## Try it locally
 
 Needs Node.js 22 or newer.
@@ -38,6 +44,16 @@ npm run dev
 ```
 
 Run these in two terminals with `ADMIN_PASSWORD` set in `.env`, then open the address Vite prints. `npm test` runs the server tests.
+
+### Update the screenshots
+
+Run this after a change to how the app looks, and commit the images. The script starts its own Vite server and uses a made-up call.
+
+```bash
+npm install --no-save --package-lock=false playwright@1.63.0
+npx playwright install chromium
+node tools/screenshots.js
+```
 
 ### Check a live call locally
 

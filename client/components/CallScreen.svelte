@@ -2,9 +2,9 @@
   import { t } from '../lib/i18n.svelte.js';
   import Performance from './Performance.svelte';
   import Settings from './Settings.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { watchEcho } from '../lib/echo-monitor.js';
-  import { Copier } from '../lib/copier.svelte.js';
+  import { Copier, selectAll } from '../lib/copier.svelte.js';
   import { Notifier } from '../lib/notifier.svelte.js';
   import { isIOS } from '../lib/platform.js';
   import { inviteLink, load, recentRooms, save } from '../lib/settings.js';
@@ -92,11 +92,18 @@
   let screen;
   const copier = new Copier();
 
-  // Invite shows the link in the page, the same notice an empty room shows, until closed.
-  let inviting = $state(false);
+  // The invite notice shows by itself while the room is empty. Invite and × override that.
+  let inviting = $state(null);
   let inviteButton = $state();
   const empty = $derived((call.status === 'connected' || call.mock) && !call.peers.length);
-  const selectAll = (event) => event.currentTarget.select();
+  const inviteShown = $derived(inviting ?? empty);
+  let inviteInput = $state();
+
+  async function openInvite() {
+    inviting = true;
+    await tick();
+    inviteInput.focus();
+  }
 
   function closeInvite() {
     inviting = false;
@@ -252,7 +259,7 @@
           </select>
         </span>
       </label>
-      <button class="invite" bind:this={inviteButton} aria-label={t('invite')} title={t('invite')} aria-expanded={inviting || empty} aria-controls="invite" onclick={() => (inviting = true)}>
+      <button class="invite" bind:this={inviteButton} aria-label={t('invite')} title={t('invite')} aria-expanded={inviteShown} aria-controls="invite" onclick={openInvite}>
         <Icon name="invite" />
       </button>
       <Settings extra={settingsExtra} />
@@ -292,20 +299,14 @@
     </div>
   {/if}
   <div id="invite">
-    {#if empty || inviting}
+    {#if inviteShown}
       <div class="notice">
         <p>{t('inviteText')}</p>
-        <div class="row">
-          {#if inviting}
-            <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} {@attach focus} />
-          {:else}
-            <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} />
-          {/if}
-          <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>{t('copyLink')}</button>
+        <div class="inset">
+          <input bind:this={inviteInput} aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} />
+          <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>{t('copy')}</button>
         </div>
-        {#if inviting}
-          <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
-        {/if}
+        <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
       </div>
     {/if}
   </div>

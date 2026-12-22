@@ -36,7 +36,7 @@ function camera(hue) {
 export class MockCall {
   mock = true;
   status = 'connected';
-  room = 'mock';
+  room = 'minecraft';
   password = 'mock';
   selfId = 'self';
   hasMic = true;
