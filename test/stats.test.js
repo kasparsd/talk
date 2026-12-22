@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADMIN, PASSWORD, join, login, opusParameters, seed, startServer } from './helpers.js';
+import { ADMIN, PASSWORD, connect, join, login, opusParameters, seed, startServer } from './helpers.js';
 import { loadConfig } from '../src/config.js';
 
 const token = 'monitoring-test-token';
@@ -33,12 +33,18 @@ test('admin, JSON and Prometheus agree on aggregate live counts', async (t) => {
 		assert.equal(await head.text(), '');
 	}
 
+	const failed = await connect(server);
+	assert.equal(await failed.code('join', { room: 'private-room', name: 'Kid', password: 'wrong-password' }), 'bad_password');
 	const admin = await login(server);
 	const kid = await join(server, 'private-room', 'PrivateName');
 	await kid.ok('createTransport', { direction: 'send' });
 	const { producerId } = await kid.ok('produce', { kind: 'audio', source: 'mic', paused: false, rtpParameters: opusParameters() });
 	const stats = async () => (await fetch(server.url + '/stats', { headers })).json();
 	const live = await stats();
+	assert.equal(live.connection_join_failures_total, 1);
+	assert.ok(live.node_heap_used_bytes > 0);
+	assert.ok(live.node_heap_total_bytes >= live.node_heap_used_bytes);
+	assert.ok(live.node_external_memory_bytes >= 0);
 	assert.ok(live.worker_cpu_seconds_total >= 0);
 	assert.ok(live.worker_peak_memory_bytes >= 0);
 	assert.equal(live.media_send_bits_per_second, 0);
@@ -54,6 +60,7 @@ test('admin, JSON and Prometheus agree on aggregate live counts', async (t) => {
 	assert.match(text, /# TYPE talk_worker_cpu_seconds_total counter\n/);
 	assert.match(text, /# TYPE talk_media_send_bits_per_second gauge\n/);
 	assert.match(text, /talk_microphones 1\n/);
+	assert.match(text, /# TYPE talk_connection_join_failures_total counter\ntalk_connection_join_failures_total 1\n/);
 	for (const secret of ['private-room', 'PrivateName', kid.peerId, producerId, PASSWORD, ADMIN, token, '127.0.0.1']) {
 		assert.ok(!text.includes(secret) && !JSON.stringify(live).includes(secret));
 	}
