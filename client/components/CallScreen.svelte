@@ -4,7 +4,7 @@
   import Settings from './Settings.svelte';
   import { untrack } from 'svelte';
   import { watchEcho } from '../lib/echo-monitor.js';
-  import { Copier } from '../lib/copier.svelte.js';
+  import { Copier, selectAll } from '../lib/copier.svelte.js';
   import { Notifier } from '../lib/notifier.svelte.js';
   import { isIOS } from '../lib/platform.js';
   import { inviteLink, load, recentRooms, save } from '../lib/settings.js';
@@ -96,7 +96,6 @@
   let inviting = $state(false);
   let inviteButton = $state();
   const empty = $derived((call.status === 'connected' || call.mock) && !call.peers.length);
-  const selectAll = (event) => event.currentTarget.select();
 
   function closeInvite() {
     inviting = false;
@@ -295,13 +294,13 @@
     {#if empty || inviting}
       <div class="notice">
         <p>{t('inviteText')}</p>
-        <div class="row">
+        <div class="inset">
           {#if inviting}
             <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} {@attach focus} />
           {:else}
             <input aria-label={t('inviteLink')} readonly value={inviteLink(call.room, call.password)} onfocus={selectAll} onclick={selectAll} />
           {/if}
-          <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>{t('copyLink')}</button>
+          <button onclick={() => copier.copy(inviteLink(call.room, call.password))}>{t('copy')}</button>
         </div>
         {#if inviting}
           <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
