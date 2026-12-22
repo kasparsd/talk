@@ -3,15 +3,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
+import { exercise, labServer } from './call-lab.js';
 import puppeteer from 'puppeteer-core';
 import { PASSWORD, seed, startServer } from '../test/helpers.js';
 
 assert.ok(process.env.CHROME, 'Set CHROME to the Chrome executable');
 const names = ['Amy', 'Ben', 'Cal', 'Dan', 'Eve', 'Fay', 'Gil', 'Hal'];
+const lab = process.env.LAB_IMAGE;
+if (lab) assert.ok(process.env.REPORT, 'Lab runs need a fresh REPORT path');
 const count = Number(process.env.PEOPLE ?? 3);
-assert.ok(Number.isInteger(count) && count >= 3 && count <= names.length, 'PEOPLE must be 3 to 8');
+assert.ok(Number.isInteger(count) && count >= (lab ? 2 : 3) && count <= names.length, 'Use 3–8 participants (2–8 for the lab)');
 const browser = await puppeteer.launch({
 	executablePath: process.env.CHROME,
 	args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'],
@@ -64,6 +67,17 @@ async function join(name) {
 	await page.waitForSelector('nav');
 	await page.click('[aria-label="Mic"]');
 	await page.click('[aria-label="Camera"]');
+	if (lab) await page.evaluate(() => {
+		window.measurements = [];
+		// Chrome supplies identical fake mics. Only acknowledge the app's own echo warning.
+		new PerformanceObserver(list => {
+			for (const { name, detail } of list.getEntries()) {
+				if (name !== 'talk-performance') continue;
+				measurements.push(detail);
+				if (detail.echo_muted && !detail.muted_by_peer) document.querySelector('.snackbar button')?.click();
+			}
+		}).observe({ type: 'mark' });
+	});
 	if (report) {
 		await page.click('.settings > button');
 		await page.click('.performance summary');
@@ -137,7 +151,9 @@ async function record(pages, label, before, passed) {
 		node_cpu_pct: cpu(before.server.node_cpu_seconds_total, after.server.node_cpu_seconds_total),
 		worker_cpu_pct: cpu(before.server.worker_cpu_seconds_total, after.server.worker_cpu_seconds_total),
 	};
-	scenarios.push(scenario);
+	if (lab) {
+		appendFileSync(report, JSON.stringify(scenario) + '\n');
+	} else scenarios.push(scenario);
 	console.log(label, 'Chrome CPU %', scenario.chrome_cpu_pct, 'server Mbps', after.server.media_send_bits_per_second / 1e6);
 }
 
@@ -194,7 +210,7 @@ async function check(pages, label, { sharing = false, muted = false } = {}) {
 	}
 }
 
-try {
+async function smoke() {
 	server = await startServer({ METRICS_TOKEN, DATA_DIR });
 	const pages = [];
 	for (const name of names.slice(0, count)) pages.push(await join(name));
@@ -244,8 +260,16 @@ try {
 	}
 	assert.deepEqual(errors, []);
 	console.log('Passed: capture and connection cleanup');
+}
+
+try {
+	if (lab) {
+		writeFileSync(report, '', { flag: 'wx' });
+		server = await labServer(DATA_DIR, METRICS_TOKEN);
+		await exercise({ server, join, names: names.slice(0, count), report, resources, check, errors });
+	} else await smoke();
 } finally {
 	await browser.close();
 	await server?.stop();
-	if (report) writeFileSync(report, JSON.stringify({ participants: count, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
+	if (report && !lab) writeFileSync(report, JSON.stringify({ participants: count, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
 }

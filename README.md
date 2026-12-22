@@ -79,6 +79,23 @@ To compare test runs, add `REPORT` to the browser check above. Use a new filenam
 PEOPLE=8 REPORT=/tmp/talk-before.json CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
 ```
 
+### Check degraded networks and endurance
+
+After installing the browser test dependencies above, export `CHROME` and run these commands with Docker. The test image adds Linux traffic control to an isolated local Talk server. Only this test container gets `NET_ADMIN`. The app uses temporary rooms and loopback ports 3894 and 49884, or 3895 and 49885 for endurance runs.
+
+```bash
+docker build -t talk:lab-base .
+docker build -f scripts/lab.Dockerfile -t talk:lab .
+for n in 2 4 8; do
+  PEOPLE=$n LAB_IMAGE=talk:lab REPORT=/tmp/talk-$n.jsonl node scripts/check-call.js
+done
+SOAK_HOURS=8 PEOPLE=2 LAB_IMAGE=talk:lab REPORT=/tmp/talk-soak.jsonl node scripts/check-call.js
+```
+
+Use new report paths each time. During screen sharing, the lab measures an unshaped baseline and three profiles with 1%, 5% and 10% loss, 50–500 ms added delay, 10–50 ms jitter and 5 Mbit/s down to 256 kbit/s. These are aggregate server egress limits shared by all participants, including signaling. Compare the per-tab samples in each JSONL record for audible streams, loss, concealment and decoded frames. Passing the recovery check means media returned after a five-second outage and a forced signaling reconnect. It does not imply uninterrupted audio during congestion.
+
+The endurance run repeats light impairment, screen sharing, outage, reconnect and teardown against one server. Compare the empty-room samples for memory growth. Keep Docker and the computer running for the duration. See [the capacity experiment](docs/capacity.md) for concurrent rooms.
+
 ## Documentation
 
 This README is the root; everything else lives in [docs/](docs/).
