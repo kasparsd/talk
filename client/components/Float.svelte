@@ -6,8 +6,8 @@
   import Icon from './Icon.svelte';
 
   // Whoever is talking, in a window that floats over other apps (picture in picture): their camera,
-  // or else their face and name.
-  let { person, paused } = $props();
+  // or else their face and name. A `caption` takes the name's place.
+  let { person, caption, paused } = $props();
 
   let video = $state();
   let floating = $state(false);
@@ -19,10 +19,10 @@
 
   $effect(() => {
     if (!card || camera) return;
-    const { name } = person;
+    const text = caption || person.name;
     person.face; // redraw at once when they pick another,
     person.level; // or their mouth moves
-    const draw = () => card.draw(face, name);
+    const draw = () => card.draw(face, text);
     draw();
     // A canvas gives a frame only when drawn on, and the window needs them to keep coming.
     const timer = setInterval(draw, 500);

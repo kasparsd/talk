@@ -70,14 +70,17 @@
   };
 
   // Who just came or went, for a few seconds. Only the latest shows.
-  let peerNote = $state('');
+  let recent = $state.raw(null);
   $effect(() => {
     const event = call.peerEvent;
     if (!event) return;
-    peerNote = t(event.key, event.name);
-    const timer = setTimeout(() => (peerNote = ''), 3000);
+    recent = event;
+    const timer = setTimeout(() => (recent = null), 3000);
     return () => clearTimeout(timer);
   });
+  const peerNote = $derived(recent ? t(recent.key, recent.name) : '');
+  // The small window shows them for as long, in place of whoever it was showing.
+  const visitor = $derived(recent && { name: recent.name, face: recent.face, level: 0, muted: true, video: null });
 
   function show(next) {
     view = next;
@@ -431,7 +434,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float person={spotlight ?? me} paused={!!spotlight && call.camerasPaused} />
+      <Float person={visitor ?? spotlight ?? me} caption={peerNote} paused={!!spotlight && call.camerasPaused} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}
