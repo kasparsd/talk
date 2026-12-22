@@ -1,5 +1,6 @@
 import { mediaSample } from './performance.js';
 import { audioLossDetector } from './loss.js';
+import { cameraQuality } from './camera-quality.js';
 import { mouthLevel } from './mouth.js';
 import { isFloating, isIOS } from './platform.js';
 import { Device } from 'mediasoup-client';
@@ -560,6 +561,7 @@ export class Call {
           encodings: [{ maxBitrate: 500_000, maxFramerate: 24 }],
           appData: { source: 'cam' },
         });
+        if (s === this.#session) this.#watchCameraQuality(s, s.cam);
       } catch (error) {
         if (s !== this.#session || track !== this.camTrack) return;
         track.stop();
@@ -581,8 +583,35 @@ export class Call {
       });
   }
 
+  #watchCameraQuality(s, producer) {
+    const policy = cameraQuality();
+    let busy = false;
+    s.cameraQualityTimer = setInterval(async () => {
+      if (busy) return;
+      if (document.hidden || s.send.connectionState !== 'connected') {
+        policy.sample([]);
+        return;
+      }
+      busy = true;
+      try {
+        const reports = await s.send.getStats();
+        if (s !== this.#session || s.cam !== producer) return;
+        const bitrate = policy.sample(reports);
+        if (bitrate != null) {
+          await producer.setRtpEncodingParameters({ maxBitrate: bitrate });
+          policy.applied(bitrate);
+        }
+      } catch {
+        // Stats and encoder controls are not available in every browser.
+      } finally {
+        busy = false;
+      }
+    }, 5000);
+  }
+
   async #closeProducer(s, source) {
     const producer = s[source];
+    if (source === 'cam') clearInterval(s.cameraQualityTimer);
     s[source] = null;
     producer.close();
     await this.#request(s, 'closeProducer', { producerId: producer.id }).catch(ignoreRejection);
@@ -862,6 +891,7 @@ export class Call {
     this.peers = [];
     this.needsTap = false;
     if (!s) return;
+    clearInterval(s.cameraQualityTimer);
     clearTimeout(s.openTimer);
     for (const timer of s.iceTimers.values()) clearTimeout(timer);
     for (const { reject, timer } of s.pending.values()) {
