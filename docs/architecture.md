@@ -87,7 +87,7 @@ iPadOS and iOS may suspend a page in the background, which no page can prevent. 
 
 ## Notifications and previews
 
-`client/public/sw.js` only shows push messages and opens the room when one is tapped; there is no offline cache. Notifications are opt-in per room and device, and go out when someone enters: not on automatic reconnects, not twice for a name within 5 minutes, and never to a device that is in the room. A subscription belongs to the join password that made it and is removed with it or with the room, and when the push service reports it gone. At most 50 per room. The server only sends to known push services. `push.json` (mode `0600`) holds the VAPID keys and subscriptions. iOS offers this only to apps added to the Home Screen (tested on neither iOS nor Safari yet).
+`client/public/sw.js` only shows push messages and opens the room when one is tapped; there is no offline cache. Notifications are opt-in per room and device, and go out when someone enters: not on automatic reconnects, not twice for a name within 5 minutes, and never by push to a device that is in the room. A device in the call instead shows its own notification for that room when Talk's window is not focused, by messaging the service worker; the server's 5 minute limit does not apply there. A subscription belongs to the join password that made it and is removed with it or with the room, and when the push service reports it gone. At most 50 per room. The server only sends to known push services. `push.json` (mode `0600`) holds the VAPID keys and subscriptions. iOS offers this only to apps added to the Home Screen (tested on neither iOS nor Safari yet).
 
 `index.html` carries Open Graph tags with a `%ORIGIN%` placeholder that `src/http.js` fills from the request.
 

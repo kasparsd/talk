@@ -24,7 +24,7 @@ describe('signaling', () => {
 		assert.ok(ann.routerRtpCapabilities.codecs.some((c) => c.mimeType === 'video/VP8'));
 		const bob = await join(server, 'hall', 'Bob');
 		assert.deepEqual(bob.peers, [{ id: ann.peerId, name: 'Ann', face: 0 }]);
-		assert.deepEqual(await ann.next('peerJoined'), { id: bob.peerId, name: 'Bob', face: 0 });
+		assert.deepEqual(await ann.next('peerJoined'), { id: bob.peerId, name: 'Bob', face: 0, rejoin: false });
 		await bob.close();
 		assert.deepEqual(await ann.next('peerLeft'), { id: bob.peerId });
 		await ann.close();

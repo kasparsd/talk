@@ -121,7 +121,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey, server: build });
 			peer.joined = true;
 			markActive(slug);
-			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face }, peer);
+			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face, rejoin: rejoin === true }, peer);
 			// Not awaited: a slow push service must not hold up this socket.
 			if (rejoin !== true) push.notify(slug, peer.name, new Set([...room.peers].map((other) => other.pushEndpoint)));
 		},

@@ -33,6 +33,18 @@
     save('installSeen', 'yes');
   }
 
+  // Offered until enabled from here, then left to Settings. Later only lasts for this stay in the room.
+  let notifyOffered = $state(load('notifyOffered') === 'yes');
+
+  function answerNotifyOffer(yes) {
+    notifyOffered = true;
+    if (yes) {
+      save('notifyOffered', 'yes');
+      notifier.toggle(); // still in the press, as the permission prompt needs
+    }
+    inviteButton?.focus(); // the pressed button is gone
+  }
+
   // The last one who talked for a while, never yourself while others are there.
   const spotlight = $derived(call.peers.find((peer) => peer.id === spotId) ?? call.peers[0]);
 
@@ -114,6 +126,11 @@
   // Tells the server again each time the room is (re)connected.
   $effect(() => {
     if (call.status === 'connected') untrack(() => notifier.resume());
+  });
+
+  $effect(() => {
+    const event = call.peerEvent;
+    if (event?.key === 'peerJoined' && !event.rejoin) untrack(() => notifier.arrived(event.name));
   });
 
   const hasCameras = $derived(call.peers.some((peer) => peer.video));
@@ -312,6 +329,19 @@
         <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
       </div>
     {/if}
+  </div>
+  <!-- Offered while waiting for someone, which is when it means something. -->
+  {#if empty && !call.mock && !notifyOffered && notifier.state === 'off'}
+    <div class="notice">
+      <p>{t('notifyOffer')}</p>
+      <div class="choices">
+        <button onclick={() => answerNotifyOffer(true)}>{t('enable')}</button>
+        <button onclick={() => answerNotifyOffer(false)}>{t('later')}</button>
+      </div>
+    </div>
+  {/if}
+  <div class={notifyOffered && notifier.problem && 'problem'} role="alert">
+    {#if notifyOffered && notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
   </div>
   <CopyResult {copier} />
   <p class="sr" role="status">{peerNote}</p>

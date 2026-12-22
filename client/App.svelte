@@ -108,5 +108,8 @@
 {:else if call.status === 'idle'}
   <JoinScreen bind:fields {source} error={call.error} errorCode={call.errorCode} onjoin={join} />
 {:else}
-  <CallScreen {call} onanother={anotherRoom} onswitch={switchRoom} />
+  <!-- Anew for each room: its notification choice and list of other rooms are read once. -->
+  {#key call.room}
+    <CallScreen {call} onanother={anotherRoom} onswitch={switchRoom} />
+  {/key}
 {/if}

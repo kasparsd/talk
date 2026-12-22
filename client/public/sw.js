@@ -13,6 +13,16 @@ async function texts() {
   return TEXTS[chosen] ?? TEXTS.en;
 }
 
+async function show({ room, name }) {
+  const text = await texts();
+  return self.registration.showNotification(room && name ? text.in(name, room) : text.someone, {
+    icon: '/icon-192.png',
+    tag: `${room}/${name}`,
+    renotify: true,
+    data: { room },
+  });
+}
+
 self.addEventListener('push', (event) => {
   let data;
   try {
@@ -20,19 +30,12 @@ self.addEventListener('push', (event) => {
   } catch {
     data = {};
   }
-  const { room, name } = data ?? {};
   // Every push must show a notification (iOS takes the permission away otherwise).
-  event.waitUntil(
-    texts().then((text) =>
-      self.registration.showNotification(room && name ? text.in(name, room) : text.someone, {
-        icon: '/icon-192.png',
-        tag: `${room}/${name}`,
-        renotify: true,
-        data: { room },
-      }),
-    ),
-  );
+  event.waitUntil(show(data ?? {}));
 });
+
+// From a page in a call, which no push is sent to.
+self.addEventListener('message', (event) => event.waitUntil(show(event.data)));
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
