@@ -501,6 +501,9 @@ nav {
 /* Closes a notice: in its top corner, out of the text's way. */
 .notice > .close { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); inline-size: var(--target); margin: 0; padding: 0; background: none; border-color: transparent; }
 .notice:has(> .close) > p { padding-inline-end: var(--target); }
+/* Two answers side by side, one under the other where their words do not fit. */
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.actions button { flex: 1 1 auto; }
 .snackbar .close { padding: 0; background: none; border-color: transparent; }
 nav button { position: relative; flex-direction: column; min-block-size: 5rem; padding-inline: var(--space-1); }
 nav .icon { inline-size: 2rem; block-size: 2rem; }

@@ -33,6 +33,17 @@
     save('installSeen', 'yes');
   }
 
+  // Offered once on a device, then left to Settings.
+  let notifyOffered = $state(load('notifyOffered') === 'yes');
+
+  function answerNotifyOffer(yes) {
+    notifyOffered = true;
+    save('notifyOffered', 'yes');
+    // Still in the press, as the permission prompt needs.
+    if (yes) notifier.toggle();
+    inviteButton?.focus(); // the pressed button is gone
+  }
+
   // The last one who talked for a while, never yourself while others are there.
   const spotlight = $derived(call.peers.find((peer) => peer.id === spotId) ?? call.peers[0]);
 
@@ -317,6 +328,19 @@
         <button class="close" aria-label={t('close')} onclick={closeInvite}><Icon name="close" /></button>
       </div>
     {/if}
+  </div>
+  <!-- Offered while waiting for someone, which is when it means something. -->
+  {#if empty && !call.mock && !notifyOffered && notifier.state === 'off'}
+    <div class="notice">
+      <p>{t('notifyOffer')}</p>
+      <div class="actions">
+        <button onclick={() => answerNotifyOffer(true)}>{t('enableNotifications')}</button>
+        <button onclick={() => answerNotifyOffer(false)}>{t('notNow')}</button>
+      </div>
+    </div>
+  {/if}
+  <div class={notifyOffered && notifier.problem && 'problem'} role="alert">
+    {#if notifyOffered && notifier.problem}<strong>{t('noNotifications')}</strong>{t(notifier.problem)}{/if}
   </div>
   <CopyResult {copier} />
   <p class="sr" role="status">{peerNote}</p>
