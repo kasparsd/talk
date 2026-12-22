@@ -60,19 +60,14 @@
     return () => clearTimeout(timer);
   });
 
-  // For the floating window: whoever is in the spotlight.
-  const floatPerson = $derived(spotlight ?? call.peers[0]);
-
-  // Why Float did nothing, for a few seconds.
-  let alone = $state(false);
-  let aloneTimer;
-
-  function explainFloat() {
-    clearTimeout(aloneTimer);
-    alone = true;
-    aloneTimer = setTimeout(() => (alone = false), 4000);
-  }
-  $effect(() => () => clearTimeout(aloneTimer));
+  // For the floating window: whoever is in the spotlight, and yourself while waiting alone.
+  const me = {
+    get name() { return call.name; },
+    get face() { return call.face; },
+    get level() { return call.level; },
+    get muted() { return !call.micOn || !call.hasMic; },
+    get video() { return call.camTrack; },
+  };
 
   // Who just came or went, for a few seconds. Only the latest shows.
   let peerNote = $state('');
@@ -347,8 +342,6 @@
   <CopyResult {copier} />
   <p class="sr" role="status">{peerNote}</p>
   {#if peerNote}<p class="pill" aria-hidden="true">{peerNote}</p>{/if}
-  <p class="sr" role="status">{alone ? t('floatAlone') : ''}</p>
-  {#if alone}<p class="pill" aria-hidden="true">{t('floatAlone')}</p>{/if}
 
   {#if large}
     <div class="stage">
@@ -438,7 +431,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float person={floatPerson} paused={call.camerasPaused} onunavailable={explainFloat} />
+      <Float person={spotlight ?? me} paused={!!spotlight && call.camerasPaused} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}
