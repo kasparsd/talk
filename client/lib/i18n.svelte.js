@@ -267,7 +267,7 @@ const STRINGS = {
     notificationsBlocked: ['Paziņojumi ir bloķēti', 'Atļauj tos šai vietnei pārlūka iestatījumos.'],
     addToHomeScreen: 'Lai saņemtu paziņojumus, pievieno Talk sākuma ekrānam.',
     understood: 'Sapratu',
-    notifyOffer: 'Paziņot, kad kāds ienāk',
+    notifyOffer: 'Paziņot, kad kāds pievienojas',
     enable: 'Iespējot',
     later: 'Vēlāk',
     noNotifications: 'Paziņojumu nebūs',
