@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { timingSafeEqual } from 'node:crypto';
 import { warn } from './log.js';
 import { prometheus } from './stats.js';
@@ -39,6 +39,18 @@ function originOf(req, trustProxy) {
 	return `${req.socket.encrypted || forwarded === 'https' ? 'https' : 'http'}://${host}`;
 }
 
+// Best first.
+const COMPRESSORS = { br: brotliCompressSync, gzip: gzipSync };
+
+// The content codings an Accept-Encoding header allows: those listed without q=0.
+function acceptedEncodings(header = '') {
+	const names = header.split(',').flatMap((value) => {
+		const [name, ...params] = value.split(';').map((part) => part.trim().toLowerCase());
+		return params.some((param) => /^q=0(\.0*)?$/.test(param)) ? [] : [name];
+	});
+	return new Set(names);
+}
+
 // The build output is a few small files: load them once, so request paths never touch the filesystem.
 function loadFiles(root) {
 	const files = new Map();
@@ -57,7 +69,10 @@ function loadFiles(root) {
 		const body = readFileSync(path);
 		files.set(url, {
 			body,
-			gzip: /\.(js|css)$/.test(path) && body.length >= 1024 ? gzipSync(body) : null,
+			encoded:
+				/\.(js|css)$/.test(path) && body.length >= 1024
+					? Object.entries(COMPRESSORS).map(([name, compress]) => [name, compress(body)])
+					: null,
 			type: TYPES[extname(path)] ?? 'application/octet-stream',
 			cache: url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
 		});
@@ -98,12 +113,11 @@ export function createRequestHandler(root, { trustProxy = false, metricsToken, s
 		const file = files.get(isAppPath(path) ? '/index.html' : path);
 		if (!file) return text(404, 'Not found');
 		const headers = { 'Cache-Control': file.cache };
-		if (file.gzip) {
+		if (file.encoded) {
 			headers.Vary = 'Accept-Encoding';
-			const encodings = req.headers['accept-encoding'] ?? '';
-			if (encodings.split(',').some((value) => value.trim().toLowerCase() === 'gzip')) {
-				return send(200, file.type, file.gzip, { ...headers, 'Content-Encoding': 'gzip' });
-			}
+			const accepted = acceptedEncodings(req.headers['accept-encoding']);
+			const match = file.encoded.find(([name]) => accepted.has(name));
+			if (match) return send(200, file.type, match[1], { ...headers, 'Content-Encoding': match[0] });
 		}
 		const body = file.type.startsWith('text/html')
 			? file.body.toString().replaceAll('%ORIGIN%', originOf(req, trustProxy))
