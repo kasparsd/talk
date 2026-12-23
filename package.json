@@ -1,6 +1,6 @@
 {
 	"name": "talk",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Tiny self-hosted voice and video rooms for family",
 	"private": true,
 	"type": "module",
