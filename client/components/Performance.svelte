@@ -23,7 +23,7 @@
         hidden: document.hidden, small_window: isFloating(),
         echo_muted: call.echoMuted, muted_by_peer: !!call.mutedBy,
         mic: call.micOn && call.hasMic, camera: call.camOn, sharing: !!call.screenTrack,
-        cameras_paused: call.camerasPaused, media: data,
+        download_level: call.downloadLevel, cameras_paused: call.camerasPaused, media: data,
       };
       previousTime = latest.time;
       history.push(latest);

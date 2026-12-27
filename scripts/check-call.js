@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import dgram from 'node:dgram';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { exercise, labServer } from './call-lab.js';
@@ -11,10 +12,22 @@ import { PASSWORD, seed, startServer } from '../test/helpers.js';
 
 const names = ['Amy', 'Ben', 'Cal', 'Dan', 'Eve', 'Fay', 'Gil', 'Hal'];
 const lab = process.env.LAB_IMAGE;
+// What one listener's download goes through. `delay` has no random loss and a deep queue, like a home router
+// that holds packets instead of dropping them. Twelve seconds fills about two seconds of it: longer would go
+// beyond what routers hold before they drop packets after all.
+const VIEWER_NETWORKS = {
+	1: { rate: 500, delay: 150, jitter: 50, loss: 0.05, packets: 150, seconds: 30 },
+	delay: { rate: 750, delay: 20, jitter: 0, loss: 0, packets: Infinity, seconds: 12 },
+};
+const viewerNetwork = process.env.VIEWER_NETWORK;
+const targeted = Boolean(viewerNetwork);
+const network = VIEWER_NETWORKS[viewerNetwork];
+if (targeted && !network) throw Error('VIEWER_NETWORK must be 1 or delay');
+if (targeted && !lab) throw Error('VIEWER_NETWORK requires LAB_IMAGE');
 const revision = process.env.REVISION || '';
 if (lab) assert.ok(process.env.REPORT, 'Lab runs need a fresh REPORT path');
 const count = Number(process.env.PEOPLE ?? 3);
-assert.ok(Number.isInteger(count) && count >= (lab ? 2 : 3) && count <= names.length, 'Use 3–8 participants (2–8 for the lab)');
+assert.ok(Number.isInteger(count) && count >= (targeted ? 3 : lab ? 2 : 3) && count <= names.length, 'Use 3–8 participants (2–8 for the lab)');
 const browser = await launchBrowser({ backgroundTabs: true });
 const DATA_DIR = seed('family');
 const report = process.env.REPORT;
@@ -24,14 +37,55 @@ const echoEvents = [];
 const chrome = report && await browser.target().createCDPSession();
 const errors = [];
 let server;
+// One UDP socket is dedicated to a single receive transport. Only server-to-viewer
+// datagrams enter the bounded impairment queue; STUN, DTLS and RTP share it.
+const relay = targeted ? dgram.createSocket('udp4') : null;
+let impairment = false;
+let queuedUntil = 0;
+let queued = 0;
+let forwarded = 0;
+let dropped = 0;
+let delays = []; // milliseconds each packet was held since the last reading
+let client;
+const relayTimers = new Set();
+if (relay) {
+	await new Promise(resolve => relay.bind(0, '127.0.0.1', resolve));
+	relay.on('message', (data, source) => {
+		if (source.port !== 49886) {
+			client = source;
+			relay.send(data, 49886, '127.0.0.1');
+			return;
+		}
+		if (!client) return;
+		if (!impairment) { relay.send(data, client.port, client.address); return; }
+		if (Math.random() < network.loss || queued >= network.packets) { dropped++; return; }
+		queued++;
+		const now = Date.now();
+		queuedUntil = Math.max(now, queuedUntil) + data.length * 8 / network.rate;
+		const delay = Math.max(0, queuedUntil - now + network.delay + (Math.random() - 0.5) * network.jitter);
+		delays.push(delay);
+		const timer = setTimeout(() => { relayTimers.delete(timer); queued--; forwarded++; relay.send(data, client.port, client.address); }, delay);
+		relayTimers.add(timer);
+		timer.unref();
+	});
+}
+
 
 async function join(name) {
-	const page = await browser.newPage();
+	const page = await browser.newPage(targeted ? { type: 'window' } : undefined);
+	if (targeted) {
+		const session = await page.createCDPSession();
+		const { windowId } = await session.send('Browser.getWindowForTarget');
+		const { width, height } = await page.evaluate(() => ({ width: screen.availWidth, height: screen.availHeight }));
+		const index = names.indexOf(name);
+		await session.send('Browser.setWindowBounds', { windowId, bounds: { left: Math.floor(index * width / count), top: 0, width: Math.floor(width / count), height: Math.min(height, 700), windowState: 'normal' } });
+		await session.detach();
+	}
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => {
 		if (message.text().includes('Failed to load worklet')) errors.push(message.text());
 	});
-	await page.evaluateOnNewDocument((name) => {
+	await page.evaluateOnNewDocument((name, relayPort) => {
 		localStorage.setItem('talk.lang', 'en');
 		localStorage.setItem('talk.name', name);
 		window.connections = [];
@@ -54,9 +108,24 @@ async function join(name) {
 			constructor(...args) {
 				super(...args);
 				window.socket = this;
+				this.recvRequests = new Set();
+			}
+			send(data) {
+				const request = JSON.parse(data);
+				if (relayPort && request.method === 'createTransport' && request.data.direction === 'recv') this.recvRequests.add(request.id);
+				return super.send(data);
+			}
+			set onmessage(handler) {
+				super.onmessage = handler && (event => {
+					const reply = JSON.parse(event.data);
+					if (this.recvRequests.delete(reply.id) && reply.data?.iceCandidates) {
+						reply.data.iceCandidates = reply.data.iceCandidates.filter(c => c.protocol === 'udp').map(c => ({ ...c, ip: '127.0.0.1', address: '127.0.0.1', port: relayPort }));
+						handler({ data: JSON.stringify(reply) });
+					} else handler(event);
+				});
 			}
 		};
-	}, name);
+	}, name, targeted && name === names[1] ? relay.address().port : 0);
 	await page.goto(server.url + '/room/family#' + PASSWORD);
 	await page.click('button.primary');
 	await page.waitForSelector('nav');
@@ -265,10 +334,18 @@ try {
 	if (lab) {
 		writeFileSync(report, '', { flag: 'wx' });
 		server = await labServer(DATA_DIR, METRICS_TOKEN);
-		await exercise({ server, join, names: names.slice(0, count), report, resources, check, errors });
+		await exercise({ server, join, names: names.slice(0, count), report, resources, check, errors, targeted: targeted && {
+			network: viewerNetwork,
+			seconds: network.seconds,
+			set: value => { impairment = value; },
+			stats: () => ({ forwarded, dropped, queued }),
+			takeDelays: () => delays.splice(0),
+		} });
 	} else await smoke();
 } finally {
 	await browser.close();
+	for (const timer of relayTimers) clearTimeout(timer);
+	relay?.close();
 	await server?.stop();
 	if (report && !lab) writeFileSync(report, JSON.stringify({ participants: count, revision, echoEvents, scenarios }, null, 2) + '\n', { flag: 'wx' });
 }

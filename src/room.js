@@ -46,8 +46,11 @@ class Room {
 
 	async #open(worker) {
 		this.router = await worker.createRouter({ mediaCodecs: MEDIA_CODECS });
-		this.audioLevels = await this.router.createAudioLevelObserver({ maxEntries: 1, threshold: -60, interval: 800 });
-		this.audioLevels.on('volumes', ([{ producer }]) => this.broadcast('activeSpeaker', { peerId: producer.appData.peerId }));
+		this.audioLevels = await this.router.createAudioLevelObserver({ maxEntries: 4, threshold: -60, interval: 800 });
+		this.audioLevels.on('volumes', (volumes) => {
+			const speakers = volumes.map(({ producer }) => producer.appData.peerId);
+			this.broadcast('activeSpeaker', { peerId: speakers[0], speakers });
+		});
 		this.audioLevels.on('silence', () => this.broadcast('activeSpeaker', { peerId: null }));
 	}
 

@@ -133,12 +133,12 @@
 
   const hasCameras = $derived(call.peers.some((peer) => peer.video));
   $effect(() => {
-    if (call.mock || call.status !== 'connected' || call.camerasPaused || !hasCameras) return;
+    if (call.mock || call.status !== 'connected') return;
     return call.watchAudioLoss();
   });
 
   // Mouths move only on faces that are showing, and not for those who asked for less motion.
-  const hasFaces = $derived(!call.camTrack || call.peers.some((peer) => !peer.video || peer.videoPaused || call.camerasPaused));
+  const hasFaces = $derived(!call.camTrack || call.peers.some((peer) => !peer.video || peer.videoPaused || peer.limited));
   $effect(() => {
     if (call.status !== 'connected' || !hasFaces || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     return untrack(() => call.watchLevels());
@@ -209,7 +209,7 @@
     face={peer.face}
     level={peer.level}
     muted={peer.muted}
-    video={call.camerasPaused || peer.videoPaused ? null : peer.video}
+    video={peer.limited || peer.videoPaused ? null : peer.video}
     speaking={call.speakerId === peer.id && !peer.muted}
     onmute={() => call.mutePeer(peer.id)}
     onstop={peer.screen ? () => call.stopShare(peer.id) : undefined}
@@ -305,9 +305,9 @@
   <div class={call.camProblem && 'problem'} role="alert">
     {#if call.camProblem}<strong>{t('cameraIsOff')}</strong>{t(call.camProblem)}{/if}
   </div>
-  {#if call.camerasPaused && hasCameras}
+  {#if call.downloadLevel === 3 || (call.downloadLevel && (hasCameras || sharer))}
     <div class="notice">
-      <p role="status">{t('camerasPaused')}</p>
+      <p role="status">{t(call.downloadLevel === 3 ? 'voicesOnly' : 'camerasPaused')}</p>
       <button onclick={() => call.resumeCameras()}>{t('resumeCameras')}</button>
     </div>
   {/if}
@@ -350,7 +350,7 @@
     <div class="stage">
       <ul class="spot">
         {#if sharer}
-          <ShareTile name={sharer.name} track={sharer.screen} onstop={() => call.stopShare(sharer.id)} />
+          <ShareTile paused={call.downloadLevel === 3} name={sharer.name} track={sharer.screen} onstop={() => call.stopShare(sharer.id)} />
         {:else if main}
           <!-- A new tile per person, so an open Mute menu cannot move to someone else. -->
           {#key main.id}
@@ -434,7 +434,7 @@
           {t(call.screenBusy ? 'starting' : call.screenTrack ? 'sharingScreen' : 'shareScreen')}
         </button>
       {/if}
-      <Float person={visitor ?? spotlight ?? me} caption={peerNote} paused={!!spotlight && call.camerasPaused} />
+      <Float person={visitor ?? spotlight ?? me} caption={peerNote} paused={!!(visitor ?? spotlight)?.limited} />
       <button onclick={() => call.leave()}>
         <Icon name="leave" />
         {t('leave')}

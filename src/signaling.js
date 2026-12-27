@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { warn } from './log.js';
 import { Peer, RequestError } from './room.js';
@@ -94,7 +94,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 	// Each handler calls reply() itself, so it controls what is sent before and after the response.
 	const handlers = {
-		async join(peer, { password, room: requested, name, face, rejoin, pushEndpoint }, reply, session) {
+		async join(peer, { password, room: requested, name, face, rejoin, resumeToken, pushEndpoint }, reply, session) {
 			if (peer.room || session.admin) throw invalid('Already joined');
 			if (typeof password !== 'string') throw invalid();
 			const slug = roomName(requested);
@@ -103,6 +103,18 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 			// No await between the check and enter(), so revoke() cannot miss this peer.
 			const passwordId = joinLockout.attempt(session.ip, () => store.match(slug, password));
 
+			// A broken connection can still occupy the last seat until the heartbeat expires.
+			if (rejoin === true && typeof resumeToken === 'string') {
+				for (const ws of wss.clients) {
+					const old = ws.peer;
+					if (old.resumeToken !== resumeToken || old.room?.name !== slug || old.passwordId !== passwordId) continue;
+					old.closed = true;
+					leave(old);
+					ws.terminate();
+					break;
+				}
+			}
+			peer.resumeToken = randomUUID();
 			peer.name = displayName;
 			peer.face = picked;
 			peer.pushEndpoint = typeof pushEndpoint === 'string' ? pushEndpoint : null;
@@ -118,7 +130,7 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 			const others = [...room.peers].filter((other) => other.joined).map(({ id, name, face }) => ({ id, name, face }));
 			session.authenticated();
-			reply({ peerId: peer.id, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey, server: build });
+			reply({ peerId: peer.id, resumeToken: peer.resumeToken, routerRtpCapabilities: room.router.rtpCapabilities, peers: others, pushKey: push.publicKey, server: build });
 			peer.joined = true;
 			markActive(slug);
 			room.broadcast('peerJoined', { id: peer.id, name: peer.name, face: peer.face, rejoin: rejoin === true }, peer);
@@ -221,14 +233,15 @@ export function attachSignaling(server, { rooms, store, push, webRtcServer, admi
 
 		async pauseConsumer(peer, { consumerId }, reply) {
 			const consumer = peer.consumers.get(consumerId);
-			if (consumer?.kind !== 'video') throw invalid('Unknown video consumer');
+			if (!consumer) throw invalid('Unknown consumer');
 			await consumer.pause();
 			reply();
 		},
 
-		async resumeConsumer(peer, { consumerId }, reply) {
+		async resumeConsumer(peer, { consumerId, low }, reply) {
 			const consumer = peer.consumers.get(consumerId);
 			if (!consumer) throw invalid('Unknown consumer');
+			if (consumer.type === 'simulcast') await consumer.setPreferredLayers({ spatialLayer: low === true ? 0 : 1 });
 			await consumer.resume();
 			reply();
 		},

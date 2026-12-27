@@ -41,7 +41,7 @@ function run(name, command, args, { env = {}, report, capture = false, skip = fa
 	const output = capture ? openSync(`${dir}/${report}`, 'w') : fd;
 	const timeout = name.startsWith('build-') ? 45 * 60_000 : name === 'soak' ? (Number(soak) * 3600 + 900) * 1000 : 15 * 60_000;
 	const result = spawnSync(command, args, {
-		env: { ...process.env, ...env, TALK_PERFORMANCE_ID: id },
+		env: { ...process.env, VIEWER_NETWORK: '', ...env, TALK_PERFORMANCE_ID: id },
 		stdio: ['ignore', output, fd], timeout, killSignal: 'SIGTERM',
 	});
 	if (capture) closeSync(output);
@@ -65,6 +65,14 @@ try {
 	run('smoke', 'node', ['scripts/check-call.js'], {
 		env: { LAB_IMAGE: '', SOAK_HOURS: '', PEOPLE: '3', REPORT: `${dir}/smoke.json`, REVISION: revision || '' },
 		report: 'smoke.json', skip: !app,
+	});
+	run('viewer', 'node', ['scripts/check-call.js'], {
+		env: { LAB_IMAGE: lab, VIEWER_NETWORK: '1', PEOPLE: '3', REPORT: `${dir}/viewer.jsonl`, SOAK_HOURS: '' },
+		report: 'viewer.jsonl', skip: !labBuilt,
+	});
+	run('viewer-delay', 'node', ['scripts/check-call.js'], {
+		env: { LAB_IMAGE: lab, VIEWER_NETWORK: 'delay', PEOPLE: '3', REPORT: `${dir}/viewer-delay.jsonl`, SOAK_HOURS: '' },
+		report: 'viewer-delay.jsonl', skip: !labBuilt,
 	});
 	for (const n of [2, 4, 8]) {
 		const report = `network-${n}.jsonl`;

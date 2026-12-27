@@ -85,11 +85,12 @@ Run the smoke, network, endurance and capacity checks together with the [local p
 
 ### Check degraded networks and endurance
 
-After installing the browser test dependencies above, export `CHROME` and run these commands with Docker. The test image adds Linux traffic control to an isolated local Talk server. Only this test container gets `NET_ADMIN`. The app uses temporary rooms and loopback ports 3894 and 49884, or 3895 and 49885 for endurance runs.
+After installing the browser test dependencies above, export `CHROME` and run these commands with Docker. The test image adds Linux traffic control to an isolated local Talk server. Only this test container gets `NET_ADMIN`. The app uses temporary rooms and loopback ports 3894 and 49884, 3895 and 49885 for endurance runs, or 3896 and 49886 for the single-viewer test.
 
 ```bash
 docker build -t talk:lab-base .
 docker build -f scripts/lab.Dockerfile -t talk:lab .
+VIEWER_NETWORK=1 PEOPLE=3 LAB_IMAGE=talk:lab REPORT=/tmp/talk-viewer.jsonl node scripts/check-call.js
 for n in 2 4 8; do
   PEOPLE=$n LAB_IMAGE=talk:lab REPORT=/tmp/talk-$n.jsonl node scripts/check-call.js
 done
