@@ -1,5 +1,5 @@
 import { mediaSample } from './performance.js';
-import { audioLossDetector, subscriptions } from './loss.js';
+import { downloadDetector, subscriptions } from './loss.js';
 import { cameraQuality, NORMAL, outgoingEstimate, scoreEstimate } from './camera-quality.js';
 import { mouthLevel } from './mouth.js';
 import { isFloating, isIOS } from './platform.js';
@@ -483,13 +483,13 @@ export class Call {
     };
   }
 
-  watchAudioLoss() {
+  watchDownload() {
     const s = this.#session;
-    let detect = audioLossDetector();
+    let detect = downloadDetector();
     let stopped = false;
     const timer = setInterval(async () => {
       if (s.recv.connectionState !== 'connected') {
-        detect = audioLossDetector();
+        detect = downloadDetector();
         return;
       }
       const reports = await s.recv.getStats().catch(() => null);

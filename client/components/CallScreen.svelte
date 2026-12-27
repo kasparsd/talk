@@ -134,7 +134,7 @@
   const hasCameras = $derived(call.peers.some((peer) => peer.video));
   $effect(() => {
     if (call.mock || call.status !== 'connected') return;
-    return call.watchAudioLoss();
+    return call.watchDownload();
   });
 
   // Mouths move only on faces that are showing, and not for those who asked for less motion.

@@ -13,11 +13,10 @@ import { PASSWORD, seed, startServer } from '../test/helpers.js';
 const names = ['Amy', 'Ben', 'Cal', 'Dan', 'Eve', 'Fay', 'Gil', 'Hal'];
 const lab = process.env.LAB_IMAGE;
 // What one listener's download goes through. `delay` has no random loss and a deep queue, like a home router
-// that holds packets instead of dropping them. Twelve seconds fills about two seconds of it: longer would go
-// beyond what routers hold before they drop packets after all.
+// that holds packets instead of dropping them. Long enough to see the queue build, drain and come back.
 const VIEWER_NETWORKS = {
 	1: { rate: 500, delay: 150, jitter: 50, loss: 0.05, packets: 150, seconds: 30 },
-	delay: { rate: 750, delay: 20, jitter: 0, loss: 0, packets: Infinity, seconds: 12 },
+	delay: { rate: 750, delay: 20, jitter: 0, loss: 0, packets: Infinity, seconds: 30 },
 };
 const viewerNetwork = process.env.VIEWER_NETWORK;
 const targeted = Boolean(viewerNetwork);
