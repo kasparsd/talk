@@ -50,7 +50,7 @@ Run these in two terminals with `ADMIN_PASSWORD` set in `.env`, then open the ad
 Run this after a change to how the app looks, and commit the images. The script starts its own Vite server and uses a made-up call.
 
 ```bash
-npm install --no-save --package-lock=false playwright@1.63.0
+npm install --no-save playwright@1.63.0
 npx playwright install chromium
 node tools/screenshots.js
 ```
@@ -64,7 +64,7 @@ Set `PEOPLE=8` on the last command to exercise a full room. The check verifies t
 With Node.js 22.12 or newer and Chrome installed, run the following from the project root. Set `CHROME` to your browser executable.
 
 ```bash
-npm install --no-save --package-lock=false puppeteer-core@26.3.0
+npm install --no-save puppeteer-core@26.3.0
 npm run build
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
 ```

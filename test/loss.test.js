@@ -79,3 +79,33 @@ test('delay that stays for good, such as another route, becomes the new normal',
 	for (let i = 0; i < 60; i++) level = sample([report(i * 2000, i < 3 ? 40 : 600)], level);
 	assert.equal(level, 0);
 });
+
+test('polls that see the same report again neither hide a queue nor count as one', () => {
+	const sample = downloadDetector();
+	const transits = [40, 1000, 1200, 1400];
+	const levels = [];
+	let level = 0;
+	transits.forEach((transit, i) => {
+		for (let poll = 0; poll < 2; poll++) levels.push(level = sample([report(i * 4000, transit)], level));
+	});
+	assert.deepEqual(levels, [0, 0, 0, 0, 1, 1, 1, 1]);
+});
+
+test('each failed try at more quality doubles the wait before the next, until one works', () => {
+	const sample = downloadDetector();
+	let sent = 0, level = 0;
+	const tick = (transit) => (level = sample([report(sent += 2000, transit)], level));
+	const queue = () => [500, 900].forEach(tick);
+	const wait = () => {
+		let readings = 0;
+		while (level) { tick(40); readings++; }
+		return readings;
+	};
+	tick(40);
+	const waits = [];
+	for (let i = 0; i < 5; i++) { queue(); waits.push(wait()); }
+	assert.deepEqual(waits, [3, 6, 8, 8, 8]);
+	for (let i = 0; i < 10; i++) tick(40);
+	queue();
+	assert.equal(wait(), 3);
+});

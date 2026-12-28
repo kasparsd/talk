@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const { chromium, devices } = await import('playwright').catch(() => {
-  console.error('Playwright is missing: npm install --no-save --package-lock=false playwright');
+  console.error('Playwright is missing: npm install --no-save playwright');
   process.exit(1);
 });
 

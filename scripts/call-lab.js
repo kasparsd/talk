@@ -112,12 +112,14 @@ async function cameraProbe(page) {
 	return { steps, score };
 }
 
-// How long this tab holds received speech before playing it, from counters the app does not report.
+// How long this tab holds received speech before playing it, and how many of the server's timed reports came,
+// from counters the app does not report.
 const speechBuffer = page => page.evaluate(async () => {
-	const total = { delay: 0, samples: 0 };
+	const total = { delay: 0, samples: 0, reports: 0 };
 	for (const pc of connections) {
 		if (pc.connectionState !== 'connected') continue;
 		for (const r of (await pc.getStats()).values()) {
+			if (r.type === 'remote-outbound-rtp') total.reports += r.reportsSent ?? 0;
 			if (r.type !== 'inbound-rtp' || r.kind !== 'audio') continue;
 			total.delay += r.jitterBufferDelay;
 			total.samples += r.jitterBufferEmittedCount;
@@ -140,6 +142,7 @@ async function delayTimeline(viewers, targeted) {
 			seconds: Math.round((Date.now() - start) / 1000),
 			relay_ms: held.length ? Math.round(held.reduce((a, b) => a + b, 0) / held.length) : null,
 			dropped: targeted.stats().dropped,
+			reports: after[0].reports - before[0].reports,
 			buffer_ms: after.map((a, i) => {
 				const samples = a.samples - before[i].samples;
 				return samples > 0 ? Math.round((a.delay - before[i].delay) * 1000 / samples) : null;

@@ -1,4 +1,7 @@
 const WINDOW = 60_000; // how far back the quickest report is looked for
+const PATIENCE = 3;
+const MAX_PATIENCE = 8;
+const TRIAL = 5; // readings after which having tried more counts as having worked
 const LATE = 300; // milliseconds: more than this behind the quickest is a queue
 
 /**
@@ -17,7 +20,7 @@ export function delayDetector() {
       const { id, type, timestamp, remoteTimestamp } = report;
       if (type !== 'remote-outbound-rtp' || !Number.isFinite(timestamp) || !Number.isFinite(remoteTimestamp)) continue;
       current.set(id, remoteTimestamp);
-      if (!seen.has(id) || seen.get(id) === remoteTimestamp) continue;
+      if (seen.get(id) === remoteTimestamp) continue;
       if (!latest || timestamp > latest.time) latest = { time: timestamp, transit: timestamp - remoteTimestamp };
     }
     seen = current;
@@ -33,7 +36,9 @@ export function downloadDetector() {
   let previous = new Map();
   const measureDelay = delayDetector();
   let delay = 0;
-  let bad = 0, good = 0;
+  let bad = 0, late = 0, good = 0;
+  let patience = PATIENCE; // good readings before trying more
+  let sinceMore = Infinity; // readings since more was tried
   return (reports, level) => {
     const current = new Map();
     let received = 0;
@@ -52,22 +57,25 @@ export function downloadDetector() {
     const total = received + lost;
     const loss = total >= 20 ? lost / total : 0;
     const fresh = measureDelay(reports);
-    // A queue that is already shrinking needs no further cut, only time.
-    const queueing = fresh > LATE && fresh >= delay;
+    // A queue that is already shrinking needs no further cut, only time. Reports can come less often than
+    // this looks: without a new one there is nothing to count, and nothing to forget either.
+    if (fresh !== null) late = fresh > LATE && fresh >= delay ? late + 1 : 0;
     delay = fresh ?? delay;
-    const target = Math.max(
-      loss >= 0.3 ? 3 : loss >= 0.15 ? 2 : loss >= 0.08 ? 1 : 0,
-      queueing ? Math.min(level + 1, 3) : 0,
-    );
+    const target = loss >= 0.3 ? 3 : loss >= 0.15 ? 2 : loss >= 0.08 ? 1 : 0;
     bad = target > level ? bad + 1 : 0;
     // Probe one step at a time, including after a long silence with DTX.
     good = level && loss < 0.06 && delay <= LATE ? good + 1 : 0;
-    if (bad >= 2) {
-      bad = 0;
-      return target;
+    if (++sinceMore === TRIAL) patience = PATIENCE;
+    if (bad >= 2 || (late >= 2 && level < 3)) {
+      // Every failed try breaks up the voices again, so the next one waits twice as long.
+      if (sinceMore < TRIAL) patience = Math.min(patience * 2, MAX_PATIENCE);
+      sinceMore = Infinity;
+      const next = bad >= 2 ? target : level + 1;
+      bad = late = 0;
+      return next;
     }
-    if (good >= 3) {
-      good = 0;
+    if (good >= patience) {
+      good = sinceMore = 0;
       return level - 1;
     }
     return level;

@@ -5,7 +5,7 @@
 Install Chrome and the optional `puppeteer-core` dependency, build the local image, then run:
 
 ```sh
-npm install --no-save --package-lock=false puppeteer-core@26.3.0
+npm install --no-save puppeteer-core@26.3.0
 docker build -t talk-capacity-local .
 CHROME='/path/to/chrome' ROOMS=3 SAMPLE_SECONDS=20 node scripts/check-capacity.js
 CHROME='/path/to/chrome' ROOMS=6 SAMPLE_SECONDS=20 node scripts/check-capacity.js
