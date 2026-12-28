@@ -1,3 +1,8 @@
+## 0.2.1 (2026-12-28)
+
+- Talk reduces incoming video and prioritizes speakers on slow connections, restores quality automatically, and lets a reconnecting tab reclaim its place in a full room. The local performance suite now tests one slow listener alongside a healthy listener.
+- Talk now also reduces incoming video when a slow connection makes voices late without losing any sound, so people no longer fall seconds behind the conversation.
+
 ## 0.2.0 (2026-12-23)
 
 - Someone's screen share can also be stopped from their tile, where Mute is.
