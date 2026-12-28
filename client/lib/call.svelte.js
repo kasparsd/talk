@@ -1,5 +1,5 @@
 import { mediaSample } from './performance.js';
-import { audioLossDetector } from './loss.js';
+import { downloadDetector, subscriptions } from './loss.js';
 import { cameraQuality, NORMAL, outgoingEstimate, scoreEstimate } from './camera-quality.js';
 import { mouthLevel } from './mouth.js';
 import { isFloating, isIOS } from './platform.js';
@@ -28,7 +28,7 @@ const VIDEO = {
 };
 // Enough to follow a game, without tiring the computer that is also running it. No system sound:
 // it would play the others back to themselves.
-const SCREEN = { video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 30 } }, audio: false };
+const SCREEN = { video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 15 } }, audio: false };
 // After a reconnect the server may still hold the share for our dead connection.
 const SCREEN_RETRY = 5000;
 const SCREEN_RETRIES = 12;
@@ -111,7 +111,9 @@ export class Call {
   mutedBy = $state('');
   micProblem = $state('');
   reconnects = 0;
-  camerasPaused = $state(false);
+  downloadLevel = $state(0);
+  camerasPaused = $derived(this.downloadLevel >= 2);
+  #resumeToken;
   level = $state(0); // how far your own face's mouth is open
   camOn = $state(false);
   camBusy = $state(false);
@@ -148,9 +150,9 @@ export class Call {
   #screenTimer;
 
   constructor() {
-    const updateVideo = () => this.#updateVideo();
+    const updateSubscriptions = () => this.#updateSubscriptions();
     for (const event of ['visibilitychange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
-      document.addEventListener(event, updateVideo, true);
+      document.addEventListener(event, updateSubscriptions, true);
     }
     const back = () => this.#comeBack();
     document.addEventListener('visibilitychange', back);
@@ -194,6 +196,7 @@ export class Call {
     this.#echoAfter = 0;
     this.reconnects = 0;
     this.#joinedOnce = false;
+    this.#resumeToken = undefined;
     this.#entered = rejoin;
     this.#attempt = 0;
     this.#epoch++;
@@ -287,7 +290,10 @@ export class Call {
         s.screen = await s.send.produce({
           track,
           stopTracks: false,
-          encodings: [{ maxBitrate: 2_000_000, maxFramerate: 30 }],
+          encodings: [
+            { scaleResolutionDownBy: 3, maxBitrate: 96_000, maxFramerate: 2 },
+            { scaleResolutionDownBy: 1, maxBitrate: 1_500_000, maxFramerate: 15 },
+          ],
           appData: { source: 'screen' },
         });
         this.#screenShown = true;
@@ -400,21 +406,24 @@ export class Call {
     this.#syncMic();
   }
 
-  // Pause only incoming pictures. A floating window can switch speakers while the tab is hidden.
-  #wantsVideo(source) {
-    if (source === 'cam' && this.camerasPaused) return false;
-    return !document.hidden || isFloating();
-  }
-
-  #updateVideo() {
+  #updateSubscriptions() {
     const s = this.#session;
     if (!s?.ready) return;
+    const level = this.downloadLevel;
+    const visible = !document.hidden || isFloating();
+    const { camera, voices } = subscriptions(this.peers, s.speakers, level);
+    for (const peer of this.peers) peer.limited = level > 0 && peer.id !== camera;
     for (const [consumerId, entry] of s.consumers) {
-      if (entry.source === 'mic') continue;
-      const wanted = this.#wantsVideo(entry.source);
-      if (entry.receiving === wanted) continue;
+      const { source, peerId } = entry;
+      const low = source === 'screen' && level > 0;
+      let wanted;
+      if (source === 'mic') wanted = !voices || voices.includes(peerId);
+      else if (source === 'screen') wanted = visible && level < 3;
+      else wanted = visible && (!level || peerId === camera);
+      if (entry.receiving === wanted && (!wanted || entry.low === low)) continue;
       entry.receiving = wanted;
-      this.#request(s, wanted ? 'resumeConsumer' : 'pauseConsumer', { consumerId })
+      entry.low = low;
+      this.#request(s, wanted ? 'resumeConsumer' : 'pauseConsumer', { consumerId, low })
         .catch(ignoreRejection)
         .catch(() => this.#retry(s));
     }
@@ -433,14 +442,16 @@ export class Call {
       const reports = await Promise.all([s.recv.getStats(), s.send.getStats()]);
       if (s !== this.#session) return null;
       const screens = new Set();
-      for (const { consumer, source } of s.consumers.values()) {
-        if (source !== 'screen') continue;
-        screens.add(consumer.track.id);
+      const pausedMics = new Set();
+      for (const { consumer, source, receiving } of s.consumers.values()) {
+        const ids = source === 'screen' ? screens : source === 'mic' && !receiving ? pausedMics : null;
+        if (!ids) continue;
+        ids.add(consumer.track.id);
         for (const encoding of consumer.rtpParameters.encodings) {
-          if (encoding.ssrc != null) screens.add(encoding.ssrc);
+          if (encoding.ssrc != null) ids.add(encoding.ssrc);
         }
       }
-      return measure(reports.flatMap((report) => [...report.values()]), screens);
+      return measure(reports.flatMap((report) => [...report.values()]), screens, pausedMics);
     };
   }
 
@@ -472,21 +483,22 @@ export class Call {
     };
   }
 
-  // The call screen runs this only while someone else has a camera on.
-  watchAudioLoss() {
+  watchDownload() {
     const s = this.#session;
-    let detect = audioLossDetector();
+    let detect = downloadDetector();
     let stopped = false;
     const timer = setInterval(async () => {
-      if (document.hidden || s.recv.connectionState !== 'connected') {
-        detect = audioLossDetector();
+      if (s.recv.connectionState !== 'connected') {
+        detect = downloadDetector();
         return;
       }
       const reports = await s.recv.getStats().catch(() => null);
-      if (stopped || !reports || s !== this.#session || !detect(reports)) return;
-      this.camerasPaused = true;
-      this.#updateVideo();
-    }, 3000);
+      if (stopped || !reports || s !== this.#session) return;
+      const level = detect(reports, this.downloadLevel);
+      if (level === this.downloadLevel) return;
+      this.downloadLevel = level;
+      this.#updateSubscriptions();
+    }, 2000);
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -494,8 +506,8 @@ export class Call {
   }
 
   resumeCameras() {
-    this.camerasPaused = false;
-    this.#updateVideo();
+    this.downloadLevel = 0;
+    this.#updateSubscriptions();
   }
 
   // Back from another app, or back online. iOS may have suspended the page, closed the socket
@@ -542,7 +554,7 @@ export class Call {
       s.mic ??= await s.send.produce({
         track,
         stopTracks: false,
-        codecOptions: { opusFec: true, opusDtx: true },
+        codecOptions: { opusFec: true, opusDtx: true, opusMaxAverageBitrate: 20_000, opusPtime: 40 },
         appData: { source: 'mic' },
       });
       if (s !== this.#session) return;
@@ -642,6 +654,7 @@ export class Call {
       micQueue: Promise.resolve(),
       camQueue: Promise.resolve(),
       screenQueue: Promise.resolve(),
+      speakers: [],
       ready: false,
       send: null,
       recv: null,
@@ -668,8 +681,11 @@ export class Call {
       name: this.name,
       face: this.face,
       rejoin: this.#entered,
+      resumeToken: this.#resumeToken,
       pushEndpoint,
     });
+    this.#check(s);
+    this.#resumeToken = joined.resumeToken;
     this.#entered = true;
     this.#pushKey = joined.pushKey;
     this.server = joined.server ?? null;
@@ -691,6 +707,7 @@ export class Call {
     await this.#request(s, 'ready', { rtpCapabilities: device.recvRtpCapabilities });
     this.#check(s);
     s.ready = true;
+    this.#updateSubscriptions();
     if (this.#joinedOnce) this.reconnects++;
     this.#joinedOnce = true;
     this.#attempt = 0;
@@ -801,14 +818,14 @@ export class Call {
           if (entry.peerId === data.id) this.#removeConsumer(s, id);
         }
         this.peers = this.peers.filter((p) => p.id !== data.id);
+        this.#updateSubscriptions();
         break;
       }
       case 'newConsumer': {
         const { peerId, consumerId, producerId, kind, source, rtpParameters, paused } = data;
         const consumer = await s.recv.consume({ id: consumerId, producerId, kind, rtpParameters, streamId: peerId });
         if (s !== this.#session) return consumer.close();
-        const receiving = kind === 'audio' || this.#wantsVideo(source);
-        s.consumers.set(consumerId, { consumer, peerId, source, receiving });
+        s.consumers.set(consumerId, { consumer, peerId, source, receiving: false });
         const peer = this.peers.find((p) => p.id === peerId);
         if (peer && source === 'mic') {
           peer.audio = consumer.track;
@@ -819,18 +836,19 @@ export class Call {
           peer.video = consumer.track;
           peer.videoPaused = paused;
         }
-        // The producer may have disappeared just before this arrives.
-        if (receiving) await this.#request(s, 'resumeConsumer', { consumerId }).catch(ignoreRejection);
+        this.#updateSubscriptions();
         break;
       }
       case 'consumerClosed':
         this.#removeConsumer(s, data.consumerId);
+        this.#updateSubscriptions();
         break;
       case 'consumerPaused':
       case 'consumerResumed': {
         const entry = s.consumers.get(data.consumerId);
         const peer = entry && this.peers.find((p) => p.id === entry.peerId);
         if (peer) peer[entry.source === 'mic' ? 'muted' : 'videoPaused'] = method === 'consumerPaused';
+        this.#updateSubscriptions();
         break;
       }
       case 'shareStopped':
@@ -848,6 +866,10 @@ export class Call {
         break;
       case 'activeSpeaker':
         this.speakerId = data.peerId;
+        if (data.speakers) {
+          s.speakers = [...new Set([...data.speakers, ...s.speakers])].slice(0, 4);
+          if (this.downloadLevel) this.#updateSubscriptions();
+        }
         break;
     }
   }
@@ -901,7 +923,7 @@ export class Call {
   #dropSession() {
     const s = this.#session;
     this.#session = null;
-    this.camerasPaused = false;
+    this.downloadLevel = 0;
     this.selfId = this.speakerId = null;
     this.peers = [];
     this.needsTap = false;

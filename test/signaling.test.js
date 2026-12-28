@@ -171,6 +171,26 @@ describe('signaling', () => {
 		await Promise.all(peers.map((p) => p.close()));
 	});
 
+	test('only a returning tab can replace its live socket in a full room', async () => {
+		const old = await join(server, 'full');
+		const others = [await join(server, 'full'), await join(server, 'full')];
+		const data = { password: PASSWORD, room: 'full', name: 'x', rejoin: true };
+		const refused = async (resumeToken, password, code) => {
+			const client = await connect(server);
+			assert.equal(await client.code('join', { ...data, resumeToken, password }), code);
+			await client.closed;
+		};
+		await refused(old.peerId, PASSWORD, 'room_full');
+		await refused(old.resumeToken, 'wrong-password', 'bad_password');
+		const next = await connect(server);
+		const joined = await next.ok('join', { ...data, resumeToken: old.resumeToken });
+		await old.closed;
+		assert.equal(joined.peers.length, 2);
+		assert.notEqual(joined.resumeToken, old.resumeToken);
+		await refused(old.resumeToken, PASSWORD, 'room_full');
+		await Promise.all([...others, next].map((p) => p.close()));
+	});
+
 	test('simultaneous joins respect the room limit', async () => {
 		const clients = await Promise.all(Array.from({ length: 6 }, () => connect(server)));
 		const results = await Promise.all(clients.map((c) => c.request('join', { password: PASSWORD, room: 'rush', name: 'x' })));
@@ -234,7 +254,9 @@ describe('signaling', () => {
 		const { consumerId } = consumer;
 
 		await bob.ok('resumeConsumer', { consumerId });
-		assert.equal(await bob.code('pauseConsumer', { consumerId }), 'bad_request');
+		await bob.ok('pauseConsumer', { consumerId });
+		await bob.ok('resumeConsumer', { consumerId });
+		assert.equal(await ann.code('pauseConsumer', { consumerId }), 'bad_request');
 		assert.equal(await ann.code('resumeConsumer', { consumerId }), 'bad_request');
 		for (const method of ['pauseProducer', 'resumeProducer', 'closeProducer']) {
 			assert.equal(await bob.code(method, { producerId }), 'bad_request', method);

@@ -6,8 +6,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 export async function labServer(dir, token) {
 	const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
-	const port = process.env.SOAK_HOURS ? 3895 : 3894;
-	const rtc = process.env.SOAK_HOURS ? 49885 : 49884;
+	const port = process.env.VIEWER_NETWORK ? 3896 : process.env.SOAK_HOURS ? 3895 : 3894;
+	const rtc = process.env.VIEWER_NETWORK ? 49886 : process.env.SOAK_HOURS ? 49885 : 49884;
 	const id = docker(
 		'run',
 		'-d',
@@ -112,7 +112,75 @@ async function cameraProbe(page) {
 	return { steps, score };
 }
 
-export async function exercise({ server, join, names, report, resources, check, errors }) {
+// How long this tab holds received speech before playing it, and how many of the server's timed reports came,
+// from counters the app does not report.
+const speechBuffer = page => page.evaluate(async () => {
+	const total = { delay: 0, samples: 0, reports: 0 };
+	for (const pc of connections) {
+		if (pc.connectionState !== 'connected') continue;
+		for (const r of (await pc.getStats()).values()) {
+			if (r.type === 'remote-outbound-rtp') total.reports += r.reportsSent ?? 0;
+			if (r.type !== 'inbound-rtp' || r.kind !== 'audio') continue;
+			total.delay += r.jitterBufferDelay;
+			total.samples += r.jitterBufferEmittedCount;
+		}
+	}
+	return total;
+});
+
+// Every two seconds: how long the relay held packets, and how long each viewer then buffered speech.
+async function delayTimeline(viewers, targeted) {
+	const timeline = [];
+	const start = Date.now();
+	let before = await Promise.all(viewers.map(speechBuffer));
+	targeted.takeDelays();
+	while (Date.now() - start < targeted.seconds * 1000) {
+		await wait(2000);
+		const after = await Promise.all(viewers.map(speechBuffer));
+		const held = targeted.takeDelays();
+		timeline.push({
+			seconds: Math.round((Date.now() - start) / 1000),
+			relay_ms: held.length ? Math.round(held.reduce((a, b) => a + b, 0) / held.length) : null,
+			dropped: targeted.stats().dropped,
+			reports: after[0].reports - before[0].reports,
+			buffer_ms: after.map((a, i) => {
+				const samples = a.samples - before[i].samples;
+				return samples > 0 ? Math.round((a.delay - before[i].delay) * 1000 / samples) : null;
+			}),
+		});
+		before = after;
+	}
+	return timeline;
+}
+
+export async function exercise({ server, join, names, report, resources, check, errors, targeted }) {
+	if (targeted) {
+		const pages = [];
+		for (const name of names) pages.push(await join(name));
+		await check(pages, 'viewer baseline');
+		await pages[0].click('nav button:nth-child(3)');
+		await check(pages, 'viewer screen sharing', { sharing: true });
+		assert.ok((await Promise.all(pages.slice(1, 3).map(page => page.evaluate(() => !document.hidden)))).every(Boolean), 'Both viewers must be foreground');
+		targeted.set(true);
+		const start = Date.now();
+		const timeline = await delayTimeline(pages.slice(1, 3), targeted);
+		const end = Date.now();
+		targeted.set(false);
+		const tabs = await Promise.all(pages.map(page => page.evaluate((start, end) => measurements.filter(d => d.interval_start >= start && d.time <= end && d.media).map(d => ({ ...d.media, download_level: d.download_level ?? null, cameras_paused: d.cameras_paused })), start, end)));
+		const relay = targeted.stats();
+		appendFileSync(report, JSON.stringify({ label: 'viewer constrained', network: targeted.network, start, end, relay, timeline, tabs, server: (await resources()).server }) + '\n');
+		assert.ok(relay.forwarded > 0, 'No impaired traffic observed');
+		// These only check that the network was as intended. How the call coped is in the report.
+		if (targeted.network === 'delay') {
+			assert.equal(relay.dropped, 0, 'The delay test must not lose packets');
+			assert.ok(timeline.some(t => t.relay_ms > 200), 'The queue never filled');
+		} else assert.ok(relay.dropped > 0, 'No packets were lost');
+		assert.ok(tabs.every(samples => samples.length), 'Missing viewer samples');
+		await check(pages, 'viewer recovery', { sharing: true });
+		await Promise.all(pages.map(page => page.close()));
+		assert.deepEqual(errors, []);
+		return;
+	}
 	const duration = Number(process.env.SOAK_HOURS || 0);
 	assert.ok(Number.isFinite(duration) && duration >= 0);
 	const end = Date.now() + duration * 3600000;
@@ -175,9 +243,6 @@ export async function exercise({ server, join, names, report, resources, check, 
 		await wait(5000);
 		reset();
 		const restored = performance.now();
-		await viewer.evaluate(() =>
-			[...document.querySelectorAll('.notice button')].find((b) => b.textContent === 'Show cameras')?.click(),
-		);
 		await sender.evaluate(() => socket.close());
 		await sender.waitForFunction(() => socket.readyState === WebSocket.OPEN, { polling: 100 });
 		await check(pages, 'recovery', { sharing: true });

@@ -23,7 +23,7 @@ const sample = JSON.stringify({
 test('summary distinguishes missing audio from absent loss estimates', t => {
 	const result = report(t, 'passed', sample);
 	assert.equal(result.code, 0);
-	assert.match(result.text, /moderate \| 1\/2 \| 8\.0 \| —/);
+	assert.match(result.text, /moderate \| 1\/2 \| — \| 8\.0 \| —/);
 });
 
 test('an interrupted report retains complete measurements and flags the partial record', t => {

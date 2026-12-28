@@ -1,7 +1,7 @@
 // Only return numbers. RTCStatsReport also contains network addresses, identifiers and certificates.
 export function mediaSample() {
   let previous = new Map();
-  return (reports, screens) => {
+  return (reports, screens, pausedMics = new Set()) => {
     const current = new Map();
     const result = {
       receive_kbps: 0, send_kbps: 0, audio_streams: 0, audible_streams: 0, cameras: 0, screens: 0,
@@ -15,6 +15,9 @@ export function mediaSample() {
         result.rtt_ms = Math.max(result.rtt_ms, report.currentRoundTripTime * 1000);
       }
       if (type !== 'inbound-rtp' && type !== 'outbound-rtp') continue;
+      // Ignore synthetic silence on intentionally paused subscriptions. A real outage still counts.
+      if (type === 'inbound-rtp' && kind === 'audio' &&
+          (pausedMics.has(report.trackIdentifier) || pausedMics.has(report.ssrc))) continue;
       const key = type + id;
       current.set(key, report);
       const old = previous.get(key);

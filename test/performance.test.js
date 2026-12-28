@@ -57,3 +57,16 @@ test('simultaneous monitoring reads share one worker request and tolerate closed
 		media_receive_bits_per_second: 300, media_send_bits_per_second: 800,
 	});
 });
+
+test('intentional voice limits exclude synthetic silence but a missing active stream still counts', () => {
+	const sample = mediaSample();
+	const reports = n => [1, 2, 3].map(ssrc => ({
+		type: 'inbound-rtp', kind: 'audio', id: String(ssrc), ssrc, timestamp: n * 2000,
+		totalSamplesReceived: 1000 * n, concealedSamples: ssrc === 1 ? 0 : 1000 * n,
+		packetsReceived: ssrc === 1 ? 50 * n : 0,
+	}));
+	sample(reports(1));
+	assert.equal(sample(reports(2), new Set(), new Set([3])).concealed_pct, 50);
+	assert.equal(sample(reports(3)).concealed_pct, 50);
+	assert.equal(sample(reports(4)).concealed_pct, 66.67);
+});

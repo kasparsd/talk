@@ -28,7 +28,7 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 
 | method | request data | response data |
 |---|---|---|
-| `join` | `{ password, room, name, rejoin?, pushEndpoint? }` | `{ peerId, routerRtpCapabilities, peers: [{ id, name }], pushKey, server: { version, revision } }`: `revision` is the commit the image was built from, `''` outside an image |
+| `join` | `{ password, room, name, face?, rejoin?, resumeToken?, pushEndpoint? }` | `{ peerId, resumeToken, routerRtpCapabilities, peers: [{ id, name, face }], pushKey, server: { version, revision } }`: `revision` is the commit the image was built from, `''` outside an image |
 | `createTransport` | `{ direction: "send" \| "recv" }` | `{ id, iceParameters, iceCandidates, dtlsParameters }` |
 | `connectTransport` | `{ transportId, dtlsParameters }` | `{}` |
 | `ready` | `{ rtpCapabilities }` | `{}` |
@@ -36,8 +36,8 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 | `pauseProducer` | `{ producerId }` | `{}` |
 | `resumeProducer` | `{ producerId }` | `{}` |
 | `closeProducer` | `{ producerId }` | `{}` |
-| `pauseConsumer` | `{ consumerId }` (own incoming video only) | `{}` |
-| `resumeConsumer` | `{ consumerId }` | `{}` |
+| `pauseConsumer` | `{ consumerId }` (own incoming media only) | `{}` |
+| `resumeConsumer` | `{ consumerId, low? }` | `{}` |
 | `cameraScore` | `{}` | `{ score }`: how well the server receives this person's camera, 0 to 10, or `null` without one |
 | `restartIce` | `{ transportId }` | `{ iceParameters }` |
 
@@ -58,9 +58,9 @@ Error codes: `bad_password`, `locked_out`, `room_full`, `screen_taken`, `exists`
 | `consumerClosed` | `{ consumerId }` |
 | `consumerPaused` | `{ consumerId }` |
 | `consumerResumed` | `{ consumerId }` |
-| `activeSpeaker` | `{ peerId }` (`null` when nobody is talking) |
+| `activeSpeaker` | `{ peerId, speakers? }` (`null` when nobody is talking) |
 
-Consumers are created paused on the server. After creating the local consumer, the client sends `resumeConsumer` for audio and visible video. A hidden tab without picture-in-picture leaves new video paused and sends `pauseConsumer` for existing video. It resumes these subscriptions on return unless incoming cameras are paused for audio loss. `paused` in `newConsumer` says whether the **sender** is muted.
+Consumers are created paused on the server. The listener resumes selected voices and visible video. Repeating `resumeConsumer` with `low: true` selects the lowest simulcast layer. Omitting it requests normal quality. A hidden tab without picture-in-picture leaves new video paused and sends `pauseConsumer` for existing video. It resumes these subscriptions on return subject to the current audio loss limits. `paused` in `newConsumer` says whether the **sender** is muted.
 
 `newConsumer` for existing producers follows the `ready` response. A client handles notifications in the order received, so `consumerClosed` can never overtake its `newConsumer`.
 
@@ -93,6 +93,7 @@ A client whose capture is still running produces it again after a reconnect. Its
 
 - Both need a joined socket and act on that room only. `subscribe` is idempotent per endpoint and room; the client repeats it each time it opens a room with notifications on.
 - `pushKey` is the server's VAPID public key (base64url), for `pushManager.subscribe`.
+- The private `resumeToken` rotates at each join. An automatic retry can replace a still-connected socket only after authenticating with the same room and password and presenting its token. Keep it in memory in the joining tab. A missing or stale token receives ordinary room admission checks.
 - `rejoin: true` marks an automatic reconnect, which notifies nobody: no push is sent, and `peerJoined` carries the flag so clients in the room stay quiet. `pushEndpoint` tells the server which device is in the room, so it is not notified while there; `subscribe` does the same.
 - `endpoint` must be an HTTPS URL of a known push service (`fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`), at most 1000 characters. Otherwise `bad_request`. A full room list answers `limit`.
 - The push payload is JSON: `{ "room": "cousins", "name": "Anna" }`.
@@ -130,8 +131,8 @@ rooms: [{ name, people: ["Anna"], passwords: [{ id, label, password }] }]
 - Unknown ids answer `bad_request`. This is normal when a producer disappears just before `resumeConsumer` arrives, so the client ignores it.
 - When someone leaves, `peerLeft` arrives before their `consumerClosed`.
 - A binary frame, invalid JSON or a missing integer `id` closes the socket (1008).
-- `activeSpeaker` repeats while someone talks and is not replayed to new joiners.
+- `activeSpeaker` includes up to four current speakers in descending volume order and repeats while someone talks and is not replayed to new joiners.
 
 ## Reconnect
 
-There is no session resume. When the socket closes, or a transport fails and ICE restart does not recover it, the client discards all media objects and runs the join sequence again, with backoff (1, 2, 4, 8 s, then every 8 s). It keeps mute and camera state. It stops on `bad_password`. A first join also stops on `locked_out`, `room_full` and `bad_request`; a reconnect keeps retrying through those, because a stale copy of the person may still hold the place.
+A returning tab can reclaim its place but rebuilds its media transports. When the socket closes, or a transport fails and ICE restart does not recover it, the client discards all media objects and runs the join sequence again, with backoff (1, 2, 4, 8 s, then every 8 s). It keeps mute and camera state. It stops on `bad_password`. A first join also stops on `locked_out`, `room_full` and `bad_request`; a reconnect keeps retrying through those, because a stale copy of the person may still hold the place.

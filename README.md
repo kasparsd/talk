@@ -50,7 +50,7 @@ Run these in two terminals with `ADMIN_PASSWORD` set in `.env`, then open the ad
 Run this after a change to how the app looks, and commit the images. The script starts its own Vite server and uses a made-up call.
 
 ```bash
-npm install --no-save --package-lock=false playwright@1.63.0
+npm install --no-save playwright@1.63.0
 npx playwright install chromium
 node tools/screenshots.js
 ```
@@ -64,7 +64,7 @@ Set `PEOPLE=8` on the last command to exercise a full room. The check verifies t
 With Node.js 22.12 or newer and Chrome installed, run the following from the project root. Set `CHROME` to your browser executable.
 
 ```bash
-npm install --no-save --package-lock=false puppeteer-core@26.3.0
+npm install --no-save puppeteer-core@26.3.0
 npm run build
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/check-call.js
 ```
@@ -85,11 +85,12 @@ Run the smoke, network, endurance and capacity checks together with the [local p
 
 ### Check degraded networks and endurance
 
-After installing the browser test dependencies above, export `CHROME` and run these commands with Docker. The test image adds Linux traffic control to an isolated local Talk server. Only this test container gets `NET_ADMIN`. The app uses temporary rooms and loopback ports 3894 and 49884, or 3895 and 49885 for endurance runs.
+After installing the browser test dependencies above, export `CHROME` and run these commands with Docker. The test image adds Linux traffic control to an isolated local Talk server. Only this test container gets `NET_ADMIN`. The app uses temporary rooms and loopback ports 3894 and 49884, 3895 and 49885 for endurance runs, or 3896 and 49886 for the single-viewer test.
 
 ```bash
 docker build -t talk:lab-base .
 docker build -f scripts/lab.Dockerfile -t talk:lab .
+VIEWER_NETWORK=1 PEOPLE=3 LAB_IMAGE=talk:lab REPORT=/tmp/talk-viewer.jsonl node scripts/check-call.js
 for n in 2 4 8; do
   PEOPLE=$n LAB_IMAGE=talk:lab REPORT=/tmp/talk-$n.jsonl node scripts/check-call.js
 done

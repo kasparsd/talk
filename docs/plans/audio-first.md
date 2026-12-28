@@ -1,0 +1,3 @@
+- [ ] Verify the full-room reconnect race and reserve the existing place only for an authenticated returning tab.
+- [ ] Protect audio with per-viewer video layers, speaker selection, and gradual recovery.
+- [ ] Compare real browser audio, video, sharing, and recovery with and without isolated congestion.

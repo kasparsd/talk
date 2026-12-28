@@ -37,10 +37,30 @@ function failures(name, stats) {
 	counters.push([name, stats.connection_join_failures_total, stats.connection_transport_failures_total,
 		stats.connection_timeout_total, stats.connection_origin_rejections_total]);
 }
+function mean(samples, key) {
+	const values = samples.map(s => s[key]).filter(Number.isFinite);
+	return number(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
 function lab(name, records) {
 	failures(name, records.at(-1)?.server);
 	for (const row of records) {
-		if (row.label === 'camera probe') {
+		if (row.label === 'viewer constrained') {
+			const { forwarded, dropped } = row.relay;
+			lines.push(row.network === 'delay' ? '## One viewer with delay but no loss' : '## One constrained viewer', '', `Relay forwarded ${forwarded} packets and dropped ${dropped}. Rates are averages over the impaired interval. The comparison viewer receives the same share directly.`, '');
+			table(['Viewer', 'Audio loss %', 'Concealed %', 'Audible mics', 'Received kbit/s', 'Decoded FPS', 'Peak level'],
+				['Constrained', 'Comparison'].map((label, index) => {
+					const samples = row.tabs[index + 1];
+					const levels = samples.map(s => s.download_level).filter(Number.isFinite);
+					return [label, ...['audio_loss_pct', 'concealed_pct', 'audible_streams', 'receive_kbps', 'decoded_fps'].map(k => mean(samples, k)),
+						levels.length ? Math.max(...levels) : '—'];
+				}));
+			if (row.timeline) {
+				lines.push('Relay delay is how long packets were held on the way to the constrained viewer. Speech buffer is how long each browser then kept speech before playing it. Together they are roughly how late the constrained viewer hears everyone.', '');
+				table(['Second', 'Relay delay ms', 'Speech buffer ms', 'Comparison buffer ms', 'Packets dropped so far'],
+					row.timeline.map(t => [t.seconds, t.relay_ms ?? '—', ...t.buffer_ms.map(ms => ms ?? '—'), t.dropped]));
+			}
+		} else if (row.label === 'camera probe') {
 			lines.push('## Camera encoder', '', 'Only the outgoing bandwidth estimate was simulated. Caps were read from the active video sender.', '');
 			table(['Estimate kbit/s', 'Observed cap kbit/s', 'Elapsed s'],
 				row.steps.map(step => [step.estimate / 1000, step.cap / 1000, number(step.elapsed_ms / 1000)]));
@@ -53,12 +73,10 @@ function lab(name, records) {
 		} else if (row.cycle && name !== 'soak') {
 			const samples = row.tabs.flat();
 			const full = samples.filter(s => s.audible_streams === row.tabs.length - 1).length;
-			function mean(key) {
-				const values = samples.map(s => s[key]).filter(Number.isFinite);
-				return number(values.reduce((a, b) => a + b, 0) / values.length);
-			}
-			profiles.push([row.tabs.length, row.label, full + '/' + samples.length, mean('audio_loss_pct'),
-				mean('concealed_pct'), mean('jitter_ms'), mean('rtt_ms'), mean('receive_kbps'), mean('decoded_fps')]);
+			const limited = samples.filter(s => s.download_level === 3).length;
+			profiles.push([row.tabs.length, row.label, full + '/' + samples.length,
+				samples.some(s => Number.isFinite(s.download_level)) ? limited : '—',
+				...['audio_loss_pct', 'concealed_pct', 'jitter_ms', 'rtt_ms', 'receive_kbps', 'decoded_fps'].map(k => mean(samples, k))]);
 		}
 	}
 }
@@ -92,7 +110,7 @@ for (const c of cases.filter(c => c.report && c.status !== 'skipped')) {
 
 if (profiles.length) {
 	lines.push('## Network during screen sharing', '', 'All mics detected counts tab samples with energy from every other microphone, even if speech broke up. Percentages and rates are means across available tab samples. Missing counters are excluded. The bandwidth cap is shared by the room.', '');
-	table(['People', 'Profile', 'All mics detected', 'Audio loss %', 'Concealed %', 'Jitter ms', 'RTT ms', 'Received kbit/s', 'Decoded FPS per tab'], profiles);
+	table(['People', 'Profile', 'All mics detected', 'Voice-only samples', 'Audio loss %', 'Concealed %', 'Jitter ms', 'RTT ms', 'Received kbit/s', 'Decoded FPS per tab'], profiles);
 }
 if (capacity.length) {
 	lines.push('## Concurrent two-person rooms', '', 'Each server has one CPU and 512 MiB. Separate Chrome windows keep video active. Packet counts and decoded frame rates show the lowest listener result in each run.', '');
